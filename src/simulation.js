@@ -1,0 +1,155 @@
+// One run of the world: a road, the traffic and a set of cars, stepped frame by frame.
+// Pure logic, no rendering, so it runs the same in the page and in Node (tests, headless training).
+import { Road } from './road.js';
+import { BRAIN_SHAPE, Car } from './car.js';
+import { NeuralNetwork } from './network.js';
+import { generateTrafficLayout } from './traffic.js';
+import {
+  AI_SPEED,
+  BEHIND_LIMIT,
+  CAR_H,
+  CAR_W,
+  CLEAR_MARGIN,
+  LANES,
+  MAX_FRAMES,
+  ROAD_WIDTH,
+  STALL_FRAMES,
+  STALL_GAIN,
+  START_Y,
+  TRAFFIC_COLORS,
+  TRAFFIC_ROWS,
+  TRAFFIC_SPEED,
+} from './config.js';
+
+export const createRoad = () => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES);
+
+/**
+ * Modes:
+ *  - 'train': `population` cars; car 0 drives `brain` unchanged (elitism), the others drive mutated copies.
+ *             With no brain, every car gets a random one.
+ *  - 'demo' : one AI car driving `brain`.
+ *  - 'drive': one keyboard car (browser only); its brain still runs, to show what the AI would do.
+ */
+export class Simulation {
+  constructor({ mode = 'train', population = 150, mutation = 0.15, trackSeed = 1, brain = null, rng = Math.random } = {}) {
+    this.mode = mode;
+    this.road = createRoad();
+
+    const layout = generateTrafficLayout({ seed: trackSeed, laneCount: LANES, rows: TRAFFIC_ROWS });
+    this.traffic = layout.map(
+      ({ lane, y }, i) =>
+        new Car(this.road.getLaneCenter(lane), y, CAR_W, CAR_H, {
+          type: 'dummy',
+          maxSpeed: TRAFFIC_SPEED,
+          color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
+        }),
+    );
+    this.lastTraffic = this.traffic.reduce((a, b) => (b.y < a.y ? b : a));
+
+    this.cars = this.#createCars({ population, mutation, brain, rng });
+    for (const car of this.cars) {
+      car.bestGain = 0;
+      car.stall = 0;
+    }
+
+    this.frame = 0;
+    this.trafficTravel = 0;
+    this.finished = false;
+    this.cleared = false;
+    this.leader = this.cars[0];
+  }
+
+  #createCars({ population, mutation, brain, rng }) {
+    const x = this.road.getLaneCenter(Math.floor(LANES / 2));
+    const make = (type, carBrain, color) =>
+      new Car(x, START_Y, CAR_W, CAR_H, { type, maxSpeed: AI_SPEED, brain: carBrain, color });
+    const copy = () => (brain ? NeuralNetwork.clone(brain) : new NeuralNetwork(BRAIN_SHAPE, rng));
+
+    if (this.mode === 'drive') return [make('keys', copy(), '#f472b6')];
+    if (this.mode === 'demo') return [make('ai', copy(), '#22d3ee')];
+
+    const cars = Array.from({ length: population }, (_, i) => {
+      const carBrain = copy();
+      if (brain && i > 0) NeuralNetwork.mutate(carBrain, mutation, rng);
+      return make('ai', carBrain);
+    });
+    cars[0].isElite = Boolean(brain);
+    return cars;
+  }
+
+  /** Advances one frame. Returns true once the run is over. */
+  step() {
+    if (this.finished) return true;
+    this.frame++;
+
+    for (const t of this.traffic) t.update(this.road.borders, []);
+    this.trafficTravel = this.lastTraffic.startY - this.lastTraffic.y;
+
+    for (const car of this.cars) car.update(this.road.borders, this.traffic);
+    this.leader = this.#pickLeader();
+
+    if (this.mode !== 'drive') this.#dropStalledCars();
+    if (this.mode === 'train') this.#dropStragglers();
+
+    this.cleared = this.cars.some((c) => !c.damaged && c.y < this.lastTraffic.y - CLEAR_MARGIN);
+    this.finished = this.cleared || this.frame >= MAX_FRAMES || this.cars.every((c) => c.damaged);
+    return this.finished;
+  }
+
+  bestCar() {
+    return this.cars.reduce((a, b) => (b.fitness > a.fitness ? b : a));
+  }
+
+  aliveCount() {
+    return this.cars.filter((c) => !c.damaged).length;
+  }
+
+  /** How many traffic cars the leader has left behind. */
+  overtakenCount() {
+    return this.traffic.filter((t) => t.y > this.leader.y + CAR_H).length;
+  }
+
+  dispose() {
+    for (const car of this.cars) car.dispose();
+  }
+
+  /** Front-most living car, or the furthest car if all of them are out. */
+  #pickLeader() {
+    let leader = null;
+    for (const car of this.cars) {
+      if (!car.damaged && (!leader || car.y < leader.y)) leader = car;
+    }
+    return leader ?? this.bestCar();
+  }
+
+  /** A car that stops gaining ground on the traffic (parked, tailgating, crawling, reversing) is taken out. */
+  #dropStalledCars() {
+    for (const car of this.cars) {
+      if (car.damaged) continue;
+      const gain = car.progress - this.trafficTravel;
+      if (gain >= car.bestGain + STALL_GAIN) {
+        car.bestGain = gain;
+        car.stall = 0;
+      } else if (++car.stall > STALL_FRAMES) {
+        car.kill('stalled');
+      }
+    }
+  }
+
+  /** Cars far behind the leader can't win this generation; dropping them keeps runs short. The elite is never dropped. */
+  #dropStragglers() {
+    if (this.leader.damaged) return;
+    for (const car of this.cars) {
+      if (!car.damaged && !car.isElite && car.y - this.leader.y > BEHIND_LIMIT) car.kill('behind');
+    }
+  }
+}
+
+/**
+ * Elitism: the next parent is the generation's best car only if it matches or beats the record.
+ * `parent` is { brain, record }; `best` is anything with { brain, fitness }.
+ */
+export function chooseParent(parent, best) {
+  if (!parent.brain || best.fitness >= parent.record) return { brain: best.brain, record: best.fitness };
+  return parent;
+}

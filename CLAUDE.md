@@ -1,0 +1,36 @@
+# CLAUDE.md
+
+A car that learns to drive through traffic with a neural network and a genetic algorithm.
+Vanilla JavaScript, live at https://yoyito3d1.github.io/self-driving-car/. The plan is the pinned Roadmap issue (#17).
+
+## Commands
+
+- `npm start`: local server at http://localhost:8080 (ES modules don't load from `file://`)
+- `npm test`: all tests (Node 22+, built-in `node:test`, no dependencies)
+
+## Rules
+
+These are enforced by tests in `tests/architecture.test.js` and `tests/simulation.test.js`. Don't weaken a test to make a change pass.
+
+1. **Zero runtime dependencies, no build step.** Plain ES modules served as-is. No frameworks, no bundler, no npm packages in `dependencies`.
+2. **The core never touches the browser.** `simulation`, `config`, `car`, `sensor`, `network`, `road`, `traffic` and `utils` must not use `document`, `window`, `localStorage` or `requestAnimationFrame`, so they run in Node. Browser code lives only in `main.js` (UI, rendering, timers), `storage.js` and `controls.js`. Drawing methods take a canvas context as an argument.
+3. **Deterministic.** The same track seed gives the same traffic; the same brain on the same seed gives the same fitness. Randomness goes through an injectable `rng` (default `Math.random`); tests use `mulberry32(seed)`. No `Math.random` inside the simulation step.
+4. **Elitism never loses progress.** In training, car 0 drives the parent brain unchanged and is never dropped as a straggler. `chooseParent` only replaces the parent when the new best matches or beats the record.
+5. **Relative URLs only.** The site is served from the `/self-driving-car/` subpath on GitHub Pages.
+6. **Saved brains never crash the page.** `localStorage` data is validated (`NeuralNetwork.fromJSON`, shape check against `BRAIN_SHAPE`). If the format changes, bump the storage key.
+
+## How to work
+
+- **Tests first.** Write or update the failing test, then the code. Prefer pure functions and seeded rng over mocks.
+- **Work on `main`, no PRs.** One commit (or a few) per issue, message ending with `Closes #N`. `main` deploys on every push, so before pushing: `npm test` passes and the app is checked in the browser (all three modes, no console errors).
+- **Keep it simple.** Small modules, plain functions and classes, no abstraction without a second use. Tunables go in `src/config.js`.
+- **No claims without numbers.** Changes to the genetic algorithm are measured on several seeds; results go in a comment on the issue.
+
+## Map
+
+- `src/simulation.js`: one run of the world (traffic, cars, stall and straggler rules, leader, end of run) and `chooseParent`
+- `src/car.js`: physics, collisions, sensor → brain → controls, drawing
+- `src/network.js`: feed-forward network, mutation, clone, JSON
+- `src/sensor.js`, `src/road.js`, `src/traffic.js` (seeded layout), `src/utils.js` (geometry)
+- `src/main.js`: page, camera, rendering, UI, generations and saving
+- `src/visualizer.js`: draws the network; `src/storage.js`: `localStorage`; `src/controls.js`: keyboard

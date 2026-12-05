@@ -1,0 +1,25 @@
+// All simulation tunables in one place. Units: pixels and frames.
+
+export const ROAD_WIDTH = 240;
+export const LANES = 3;
+
+export const CAR_W = 30;
+export const CAR_H = 50;
+export const START_Y = 100;
+export const AI_SPEED = 3.5;
+
+export const TRAFFIC_SPEED = 2;
+export const TRAFFIC_ROWS = 40;
+export const TRAFFIC_COLORS = ['#a78bfa', '#f472b6', '#fb923c', '#4ade80', '#facc15'];
+
+/** A car must gain STALL_GAIN px on the traffic within STALL_FRAMES frames, or it is taken out. */
+export const STALL_FRAMES = 300;
+export const STALL_GAIN = 60;
+/** Px behind the leader before a car is dropped (training only). */
+export const BEHIND_LIMIT = 500;
+/** Px ahead of the last traffic car to clear the track. */
+export const CLEAR_MARGIN = 200;
+/** Safety net: no run lasts longer than this. */
+export const MAX_FRAMES = 20000;
+
+export const PX_PER_METRE = 10;
