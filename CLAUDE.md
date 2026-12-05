@@ -21,7 +21,7 @@ These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.t
 5. **Relative URLs only.** The site is served from the `/self-driving-car/` subpath on GitHub Pages (a test rejects absolute paths in `fetch`, `new URL`, `src` and `href`).
 6. **Saved brains never crash the page.** `localStorage` data and brain files share one format (`serializeState` / `parseState` in `storage.js`) and are validated (`NeuralNetwork.fromJSON`, `parseArchitecture`, and `brainFits`: the brain must fit the sensors and layers saved with it, the default network when there are none). A new optional field (like `history` or `architecture`) is fine; if old data would load wrongly, bump the storage key.
 7. **Held-out tracks stay held out.** Seeds from `HELD_OUT_SEED_START` (1e9) up belong to the benchmark; the trainer throws if asked to train on one, and the page only picks random seeds below 1e9.
-8. **The demo brain keeps working.** `brains/pretrained.json` must fit the network saved with it (3 rays, 4 hidden: see README) and clear at least 70% of the benchmark tracks (`tests/pretrained.test.js`). If a change breaks it, retrain it (see README) instead of lowering the bar.
+8. **The demo brain keeps working.** `brains/pretrained.json` must fit the network saved with it (7 rays over 120°, 8 hidden: see README) and clear at least 70% of the benchmark tracks on both roads, straight and curvy (`tests/pretrained.test.js`). If a change breaks it, retrain it (see README) instead of lowering the bar.
 
 ## How to work
 

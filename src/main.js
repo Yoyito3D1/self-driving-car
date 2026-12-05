@@ -27,7 +27,7 @@ const OUTPUT_LABELS = ['↑', '←', '→', '↓'];
 const PRETRAINED_URL = new URL('../brains/pretrained.json', import.meta.url); // relative: works under any subpath
 const HINTS = {
   train: 'Each generation is bred from the best cars so far. The best car is saved automatically.',
-  demo: 'The best brain so far drives alone (on a first visit: a pre-trained brain with 3 sensors). Nothing is learned here.',
+  demo: 'The best brain so far drives alone (on a first visit: a pre-trained brain with 7 sensors). Nothing is learned here.',
   drive: 'Drive with the arrow keys or WASD (on a touch screen, the buttons on the road). The network shows what the AI would do in your place.',
 };
 
@@ -625,7 +625,7 @@ function bindUI() {
 
   $('resetBtn').addEventListener('click', () => {
     if (!confirm('Forget the trained brain and start again from random brains, with the default sensors and network?')) return;
-    // The default network, not the current one: the demo brain's 3 rays rarely get going from random brains.
+    // The default network, not the current one: it gets going from random brains more often than the demo brain's.
     app.architecture = parseArchitecture(DEFAULT_ARCHITECTURE);
     showArchitecture();
     app.generation = 1;

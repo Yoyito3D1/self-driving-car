@@ -17,9 +17,11 @@ test('the pre-trained brain is valid and fits the sensors and network saved with
   );
 });
 
-test('the pre-trained brain still drives well on unseen tracks', () => {
-  // The score is deterministic (100% when it was shipped). If physics, sensors or traffic change,
-  // this catches a demo brain that no longer drives well.
-  const score = benchmark(state.brain, { architecture: state.architecture });
-  assert.ok(score.clearedRate >= 0.7, `clears ${Math.round(score.clearedRate * 100)}% of the benchmark tracks`);
+test('the pre-trained brain still drives well on unseen tracks, straight and curvy', () => {
+  // The scores are deterministic (100% straight, 98% curvy when it was shipped). If physics, sensors, traffic or
+  // roads change, this catches a demo brain that no longer drives well on either road.
+  for (const road of ['straight', 'curvy']) {
+    const score = benchmark(state.brain, { architecture: state.architecture, road });
+    assert.ok(score.clearedRate >= 0.7, `clears ${Math.round(score.clearedRate * 100)}% of the ${road} benchmark tracks`);
+  }
 });

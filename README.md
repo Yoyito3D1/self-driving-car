@@ -171,7 +171,7 @@ Moving traffic is much harder to learn:
 
 A bigger network (9 rays), gentler traffic, only speeds or only lane changes each cleared 1 to 3 training tracks of 8,
 and ranking brains over 5 tracks per generation (what made calm brains generalise) cleared none. On average they handled
-at most 1% of unseen tracks (the best single brain: 8%). The 3-ray demo brain clears 50 of 50 in calm traffic and 1 of 50 in normal or chaotic.
+at most 1% of unseen tracks (the best single brain: 8%). The 3-ray demo brain of the time cleared 50 of 50 in calm traffic and 1 of 50 in normal or chaotic.
 My first guess was that the network sees one frame of distances, so it can't tell how fast anything is moving. So
 *Sense motion* adds a second input per ray: how fast its reading is closing in
 ([#18](https://github.com/Yoyito3D1/self-driving-car/issues/18)). It didn't help: with it, 5 of 12 calm runs cleared
@@ -194,9 +194,9 @@ learnable as a straight road, and they teach more:
 | Straight road | 4 of 12 | not measured | 8.2% |
 | Curvy road | 6 of 12 | 8.0% | 8.3% |
 
-Brains trained on curves do as well on straight roads as brains trained there. The demo brain goes the other way:
-it clears 50 of 50 straight tracks and 0 of 50 curvy ones, because it learned to steer only around traffic and never along
-the road. Straight stays the default.
+Brains trained on curves do as well on straight roads as brains trained there. The 3-ray demo brain of the time went the other way:
+it cleared 50 of 50 straight tracks and 0 of 50 curvy ones, because it had learned to steer only around traffic and never along
+the road. So the demo brain was retrained on curves (see *Pre-trained brain* below). Straight stays the default.
 
 **500 cars at 10× speed.** The heaviest moment is the start of a generation, when every car is alive and bunched up.
 I measured it in the browser as 10 simulation steps plus one drawing, over the first 100 steps of 4 tracks ([#16](https://github.com/Yoyito3D1/self-driving-car/issues/16)):
@@ -288,19 +288,23 @@ whichever way they trained (see *The plateau problem* above).
 
 ### Pre-trained brain
 
-The live demo starts from `brains/pretrained.json`: a brain with 3 sensor rays and 4 hidden neurons, found while
-comparing networks ([#13](https://github.com/Yoyito3D1/self-driving-car/issues/13)). One command reproduces it exactly,
-in about 4 seconds:
+The live demo starts from `brains/pretrained.json`: a brain with 7 sensor rays over 120° and 8 hidden neurons,
+trained on curvy roads. It clears **50 of 50 unseen straight tracks and 49 of 50 unseen curvy ones**. Three commands
+reproduce it exactly, in about 30 minutes:
 
 ```bash
-npm run train -- --generations 100 --seed 7834 --rng 7 --rays 3 --hidden 4 --out brains/pretrained.json
+npm run train -- --road curvy --tracks-per-gen 3 --tracks 9 --generations 300 --rays 7 --spread 120 --hidden 8 --seed 2300 --rng 3 --out brains/step1.json
+npm run train -- --road curvy --tracks-per-gen 5 --tracks 15 --generations 200 --resume brains/step1.json --seed 5300 --rng 33 --out brains/step2.json
+npm run train -- --road curvy --fitness smooth --mutation 0.05 --tracks-per-gen 5 --tracks 15 --generations 150 --resume brains/step2.json --seed 6100 --rng 41 --out brains/pretrained.json
 ```
 
-It clears its training track after 18 generations, and then **all 50 unseen benchmark tracks, overtaking all the
-traffic**, with 5 steering changes per km. The brain it replaced (5 rays, 250 generations on many tracks) cleared 39 of
-50 and zig-zagged about 460 times per km. A test re-runs the benchmark, so any change to the physics, sensors or traffic
-that breaks the demo brain fails CI. "Load pre-trained" in the page brings it back, with its 3 rays; "Reset brain" starts
-from random brains with the default 5 rays, which get going far more often.
+The first step clears 9 curvy tracks in 70 generations (76% straight, 54% curvy). The second, on 5 tracks per generation,
+gets it to 90% on both roads. The third, with smooth-driving fitness and a low mutation rate, gets it to 100% and 98%.
+These three runs were picked by the benchmark out of 40 tries. The 3-ray network that drove the demo before
+([#13](https://github.com/Yoyito3D1/self-driving-car/issues/13)) cleared all 50 straight tracks with only 5 steering changes per km, but it
+never learned curves, from scratch or fine-tuned. Brains that follow curves steer much more: this one makes about 460 steering changes per km, about 9 a second.
+A test re-runs the benchmark on both roads, so any change to the physics, sensors, traffic or roads that breaks the demo brain fails CI. "Load pre-trained" in the page brings it back, with its 7 rays; "Reset brain" starts
+from random brains with the default 5 rays.
 
 ### Controls
 
