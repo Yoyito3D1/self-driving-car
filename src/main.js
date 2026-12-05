@@ -15,7 +15,7 @@ import {
   saveState,
   serializeState,
 } from './storage.js';
-import { CROSSOVER, FITNESS, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH, TRAFFIC } from './config.js';
+import { CROSSOVER, FITNESS, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD, TRAFFIC } from './config.js';
 import { clamp, lerp } from './utils.js';
 
 /** s1 … sN for the rays, Δ1 … ΔN for how fast they close in (with motion), then v for speed. */
@@ -49,13 +49,14 @@ const settings = {
   crossover: CROSSOVER,
   fitness: FITNESS, // set from the saved brain below, so its record keeps its meaning
   traffic: TRAFFIC, // likewise
+  road: ROAD, // likewise
   speed: 1,
   autoEvolve: true,
   newTrackOnClear: true,
 };
 
 const stored = loadState();
-if (stored) Object.assign(settings, { fitness: stored.fitnessMode, traffic: stored.traffic });
+if (stored) Object.assign(settings, { fitness: stored.fitnessMode, traffic: stored.traffic, road: stored.road });
 const app = {
   mode: 'train',
   generation: stored?.generation ?? 1,
@@ -69,6 +70,7 @@ const app = {
   chartHover: -1, // history index under the mouse
   run: null, // the current Simulation
   camY: 0,
+  camX: 0, // follows the road sideways round the curves
   paused: false,
   timer: null,
 };
@@ -116,6 +118,7 @@ function useBrain(state) {
     fitness: 0,
     fitnessMode: settings.fitness,
     traffic: settings.traffic,
+    road: settings.road,
     generation,
     trackSeed: app.trackSeed,
     history,
@@ -176,6 +179,7 @@ function persist(brain, fitness) {
     fitness,
     fitnessMode: settings.fitness,
     traffic: settings.traffic,
+    road: settings.road,
     generation: app.generation,
     trackSeed: app.trackSeed,
     history: app.history,
@@ -198,11 +202,13 @@ function startRun() {
     crossover: settings.crossover,
     fitness: settings.fitness,
     traffic: settings.traffic,
+    road: settings.road,
     architecture: app.architecture,
     trackSeed: app.runSeed,
     brain: savedBrain(),
   });
   app.camY = app.run.leader.y - roadHeight() * 0.7;
+  app.camX = cameraX();
   updateStats();
 }
 
@@ -282,6 +288,9 @@ function schedule(fn, ms) {
 // ---------------------------------------------------------------- rendering
 const dpr = () => window.devicePixelRatio || 1;
 const roadHeight = () => roadCanvas.height / dpr();
+const roadViewWidth = () => roadCanvas.width / dpr();
+// Keeps the road centred: on a curvy road, the stretch a little ahead of the leader, so the curves come into view.
+const cameraX = () => app.run.road.centerAt(app.run.leader.y - roadHeight() * 0.25) - roadViewWidth() / 2;
 
 function draw() {
   const { road, traffic, cars, leader } = app.run;
@@ -290,12 +299,13 @@ function draw() {
 
   roadCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
   roadCtx.fillStyle = '#0b1220';
-  roadCtx.fillRect(0, 0, ROAD_WIDTH, height);
+  roadCtx.fillRect(0, 0, roadViewWidth(), height);
 
   app.camY = lerp(app.camY, leader.y - height * 0.7, 0.18);
+  app.camX = lerp(app.camX, cameraX(), 0.18);
   const top = app.camY;
   const bottom = top + height;
-  roadCtx.translate(0, -top);
+  roadCtx.translate(-app.camX, -top);
   road.draw(roadCtx, top, bottom);
 
   const visible = (c) => c.y > top - c.height && c.y < bottom + c.height;
@@ -365,7 +375,7 @@ function hideChartTip() {
 
 function resize() {
   const ratio = dpr();
-  roadCanvas.width = Math.round(ROAD_WIDTH * ratio);
+  roadCanvas.width = Math.round(roadCanvas.clientWidth * ratio);
   roadCanvas.height = Math.round(roadCanvas.clientHeight * ratio);
   netCanvas.width = Math.round(netCanvas.clientWidth * ratio);
   netCanvas.height = Math.round(netCanvas.clientHeight * ratio);
@@ -574,6 +584,19 @@ function bindUI() {
     app.parents = null;
     persist(savedBrain(), 0);
     traffic.blur(); // so the arrow keys drive the car instead of changing the traffic
+    startRun();
+  });
+
+  const road = $('road');
+  road.value = settings.road;
+  road.addEventListener('change', () => {
+    // Likewise, a record set on the other road doesn't apply.
+    settings.road = road.value;
+    app.record = 0;
+    app.stagnation = 0;
+    app.parents = null;
+    persist(savedBrain(), 0);
+    road.blur();
     startRun();
   });
 

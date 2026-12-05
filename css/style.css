@@ -54,7 +54,7 @@ body {
 }
 
 .road-wrap { position: relative; min-height: 0; }
-#roadCanvas { display: block; width: 240px; height: 100%; }
+#roadCanvas { display: block; width: 320px; height: 100%; }
 
 .banner {
   position: absolute;

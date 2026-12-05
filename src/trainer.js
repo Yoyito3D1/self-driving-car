@@ -2,7 +2,7 @@
 // Used by `npm run train` (scripts/train.js).
 import { Simulation } from './simulation.js';
 import { adaptiveMutation, bestIndex, chooseParent, createPopulation, parentPool } from './evolution.js';
-import { CROSSOVER, FITNESS, PARENTS, RANDOM_SHARE, TRAFFIC } from './config.js';
+import { CROSSOVER, FITNESS, PARENTS, RANDOM_SHARE, ROAD, TRAFFIC } from './config.js';
 import { isHeldOut } from './benchmark.js';
 import { generationStats } from './history.js';
 import { DEFAULT_ARCHITECTURE, brainShape } from './car.js';
@@ -18,7 +18,7 @@ import { DEFAULT_ARCHITECTURE, brainShape } from './car.js';
  * Children come from the record holder plus the generation's best other brains, up to `parents`;
  * with `crossover` each child mixes two of them (see createPopulation).
  * `fitness` is 'distance' or 'smooth' (see fitnessPenalties in simulation.js). `architecture` is the cars' sensors
- * and network (see car.js); a starting `brain` must fit it. `traffic` is 'calm', 'normal' or 'chaotic' (see config.js).
+ * and network (see car.js); a starting `brain` must fit it. `traffic` is 'calm', 'normal' or 'chaotic', `road` 'straight' or 'curvy' (see config.js).
  * With `adaptive`, the mutation rate also grows while the record stops improving (off by default:
  * it gets runs past early stalls, but in tests the resulting brains generalised worse; see issue #3).
  *
@@ -39,6 +39,7 @@ export function train({
   fitness: fitnessMode = FITNESS,
   architecture = DEFAULT_ARCHITECTURE,
   traffic = TRAFFIC,
+  road = ROAD,
   seed = 1,
   tracks = 1,
   tracksPerGeneration = 1,
@@ -67,7 +68,7 @@ export function train({
       brain: parent.brain, shape: brainShape(architecture), parents: pool, crossover, population, mutation: rate, randomShare, rng,
     });
     const runs = seeds.map((s) => {
-      const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), fitness: fitnessMode, architecture, traffic, rows });
+      const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), fitness: fitnessMode, architecture, traffic, road, rows });
       while (!sim.step());
       return sim;
     });

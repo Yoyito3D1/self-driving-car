@@ -39,7 +39,8 @@ These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.t
 - `src/car.js`: physics, collisions, sensor → brain → controls, fitness (distance, or minus steering and braking penalties: `fitnessPenalties` in simulation.js), drawing; also the architecture (`DEFAULT_ARCHITECTURE`, `brainShape`, `brainFits`, `parseArchitecture`): rays, ray length, spread, hidden layers and optional motion inputs (`motionInputs`: closing speed per ray), defaults and limits in config.js
 - `src/network.js`: feed-forward network, mutation, crossover, clone, JSON
 - `src/traffic.js`: seeded layout, and `Traffic`: how traffic drives in each mode (calm, normal, chaotic: speeds, lane changes, keeping its distance, never walling off the road), and how far it has gone on average (the stall rule's reference)
-- `src/sensor.js`, `src/road.js`, `src/utils.js` (geometry)
+- `src/road.js`: lanes and borders, straight or curvy (`curveFromSeed`: seeded sine waves, eased in from the start, slope capped by `CURVES.maxSlope`); `bordersNear` hands the simulation only the nearby border segments. Progress stays y-based, since the road never turns back
+- `src/sensor.js`, `src/utils.js` (geometry)
 - `src/main.js`: page, camera, rendering, UI, generations and saving
 - `src/history.js`: per-generation best/average for the progress chart; `src/chart.js`: draws it
 - `src/visualizer.js`: draws the network (any number of layers; crowded inputs get two rows of labels); `src/storage.js`: saved-state format and `localStorage`; `src/controls.js`: keyboard

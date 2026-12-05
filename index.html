@@ -90,6 +90,12 @@
             <option value="chaotic">Chaotic</option>
           </select>
         </label>
+        <label title="Curvy roads bend left and right; every track seed has its own curves">Road
+          <select id="road">
+            <option value="straight">Straight</option>
+            <option value="curvy">Curvy</option>
+          </select>
+        </label>
         <label class="train-only" title="Children come from the record holder plus the generation's best other cars, this many in all">Parents (top K)
           <input id="parents" type="number" min="1" max="20" step="1">
         </label>
@@ -146,7 +152,7 @@
         <p>Cars that crash, fall far behind or stop gaining on the traffic are taken out early, which keeps each generation short.</p>
         <p>Calm traffic drives at one speed and never changes lanes: a fixed maze sliding down the road. Normal and chaotic
           traffic drive at different speeds and change lanes, without ever hitting each other, but they don't look out for
-          you. The pre-trained brain learned in calm traffic.</p>
+          you. The pre-trained brain learned in calm traffic on a straight road, so it can't follow curves.</p>
         <p>Fitness is the distance a car gets. With “Reward smooth driving”, every steering change and every frame of braking
           costs a little, so cars that zig-zag lose to cars that drive straight.</p>
         <p>A few brand-new random brains join every generation, to keep some variety. Optionally, the mutation rate rises when

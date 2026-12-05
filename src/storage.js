@@ -1,17 +1,18 @@
 import { NeuralNetwork } from './network.js';
 import { DEFAULT_ARCHITECTURE, brainFits, brainShape, parseArchitecture } from './car.js';
 import { parseHistory } from './history.js';
-import { TRAFFIC_MODES } from './config.js';
+import { ROADS, TRAFFIC_MODES } from './config.js';
 
 // v2: a saved state with no brain now means "chose random" (Reset brain); v1 saved that on every first visit.
 const KEY = 'self-driving-car:v2';
 
 // Saved state format, shared by localStorage and brain files written by `npm run train`:
-// { brain, architecture, fitness, fitnessMode, traffic, generation, trackSeed, history }
+// { brain, architecture, fitness, fitnessMode, traffic, road, generation, trackSeed, history }
 // `architecture` is the sensors and network the brain was made for (issue #13; see car.js). `history` feeds the
 // progress chart (see history.js). `fitnessMode` says how `fitness` (the record) was scored: 'distance' or 'smooth'
-// (issue #12), and `traffic` in which traffic it was set: 'calm', 'normal' or 'chaotic' (issue #14). All four are
-// optional, so older saves still load (default network, scored by distance, calm traffic).
+// (issue #12), `traffic` in which traffic it was set: 'calm', 'normal' or 'chaotic' (issue #14), and `road` on which
+// road: 'straight' or 'curvy' (issue #15). All five are optional, so older saves still load (default network, scored
+// by distance, calm traffic, straight road).
 
 export function serializeState({
   brain,
@@ -19,15 +20,16 @@ export function serializeState({
   fitness,
   fitnessMode = 'distance',
   traffic = 'calm',
+  road = 'straight',
   generation,
   trackSeed,
   history = [],
 }) {
-  return JSON.stringify({ brain, architecture, fitness, fitnessMode, traffic, generation, trackSeed, history });
+  return JSON.stringify({ brain, architecture, fitness, fitnessMode, traffic, road, generation, trackSeed, history });
 }
 
 /**
- * Turns parsed JSON into { brain, architecture, fitness, fitnessMode, traffic, generation, trackSeed, history },
+ * Turns parsed JSON into { brain, architecture, fitness, fitnessMode, traffic, road, generation, trackSeed, history },
  * or null if it is broken (a nonsense architecture included).
  */
 export function parseState(data) {
@@ -41,6 +43,7 @@ export function parseState(data) {
       fitness: Number.isFinite(data.fitness) && data.fitness >= 0 ? data.fitness : 0,
       fitnessMode: data.fitnessMode === 'smooth' ? 'smooth' : 'distance',
       traffic: Object.hasOwn(TRAFFIC_MODES, data.traffic ?? '') ? data.traffic : 'calm',
+      road: ROADS.includes(data.road) ? data.road : 'straight',
       generation: Number.isSafeInteger(data.generation) && data.generation >= 1 ? data.generation : 1,
       trackSeed: Number.isInteger(data.trackSeed) ? data.trackSeed : null,
       history: parseHistory(data.history),
@@ -51,11 +54,16 @@ export function parseState(data) {
 }
 
 /**
- * The record a saved state brings to training on `trackSeed` with `fitnessMode` in `traffic`: its fitness if it was
- * scored on that track the same way in the same traffic, otherwise 0 (a smooth score and a distance aren't comparable).
+ * The record a saved state brings to training on `trackSeed` with `fitnessMode`, in `traffic` on `road`: its fitness if it
+ * was scored there the same way, otherwise 0 (a smooth score and a distance aren't comparable, nor are two roads).
  */
-export function recordFor(state, { trackSeed, fitnessMode, traffic = 'calm' }) {
-  const same = state && state.trackSeed === trackSeed && state.fitnessMode === fitnessMode && (state.traffic ?? 'calm') === traffic;
+export function recordFor(state, { trackSeed, fitnessMode, traffic = 'calm', road = 'straight' }) {
+  const same =
+    state &&
+    state.trackSeed === trackSeed &&
+    state.fitnessMode === fitnessMode &&
+    (state.traffic ?? 'calm') === traffic &&
+    (state.road ?? 'straight') === road;
   return same ? state.fitness : 0;
 }
 

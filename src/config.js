@@ -3,6 +3,21 @@
 export const ROAD_WIDTH = 240;
 export const LANES = 3;
 
+/**
+ * Road shape (issue #15): 'straight' (the original) or 'curvy'. A curvy road's centre line is `terms` sine waves
+ * with seeded amplitudes (px), wavelengths (px of y) and phases, scaled down if needed so the road is never steeper
+ * than maxSlope (sideways px per px up the road). It eases in over easeIn px from the start line, so cars start
+ * on a straight stretch, and it never turns back down, so progress up the road (y) still ranks the cars.
+ */
+export const ROAD = 'straight';
+export const ROADS = ['straight', 'curvy'];
+export const CURVES = { terms: 2, amplitude: [80, 140], wavelength: [2500, 5000], maxSlope: 0.35, easeIn: 1500 };
+/**
+ * Px of y per border segment on a curvy road (the borders are straight segments between these points). With
+ * wavelengths of 2,500 px or more, an 80 px chord strays under 1 px from the curve.
+ */
+export const CURVE_STEP = 80;
+
 export const CAR_W = 30;
 export const CAR_H = 50;
 export const START_Y = 100;

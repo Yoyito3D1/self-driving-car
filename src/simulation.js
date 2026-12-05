@@ -18,12 +18,14 @@ import {
   STALL_FRAMES,
   STALL_GAIN,
   START_Y,
+  ROAD,
   STEERING_PENALTY,
   TRAFFIC,
   TRAFFIC_ROWS,
 } from './config.js';
 
-export const createRoad = () => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES);
+/** The road of a track: 'straight' or 'curvy' (its curves come from the track seed). */
+export const createRoad = (shape = ROAD, seed = 1) => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES, { shape, seed });
 
 /** What a car's fitness takes off its distance: nothing for 'distance', steering and braking for 'smooth'. */
 export function fitnessPenalties(fitness) {
@@ -43,6 +45,7 @@ export function fitnessPenalties(fitness) {
  * `fitness` is 'distance' or 'smooth' (distance minus penalties for steering changes and braking).
  * `architecture` is the cars' sensors and network (see DEFAULT_ARCHITECTURE in car.js); brains must fit it.
  * `traffic` is how traffic drives: 'calm', 'normal' or 'chaotic' (see TRAFFIC_MODES in config.js).
+ * `road` is 'straight' or 'curvy' (see CURVES in config.js).
  */
 export class Simulation {
   constructor({
@@ -59,6 +62,7 @@ export class Simulation {
     fitness = 'distance',
     architecture = DEFAULT_ARCHITECTURE,
     traffic = TRAFFIC,
+    road = ROAD,
     rows = TRAFFIC_ROWS,
     rng = Math.random,
   } = {}) {
@@ -70,7 +74,7 @@ export class Simulation {
       const shape = (s) => s.join(' → ');
       throw new Error(`A brain of shape ${shape(NeuralNetwork.shape(misfit))} does not fit ${shape(brainShape(architecture))}`);
     }
-    this.road = createRoad();
+    this.road = createRoad(road, trackSeed);
 
     this.flow = new Traffic({ road: this.road, seed: trackSeed, mode: traffic, rows });
     this.traffic = this.flow.cars;
@@ -90,7 +94,7 @@ export class Simulation {
   }
 
   #createCars({ population, mutation, brain, brains, elite, randomShare, parents, crossover, rng }) {
-    const x = this.road.getLaneCenter(Math.floor(LANES / 2));
+    const x = this.road.getLaneCenter(Math.floor(LANES / 2), START_Y);
     const make = (type, carBrain, color) =>
       new Car(x, START_Y, CAR_W, CAR_H, {
         type,
@@ -121,7 +125,11 @@ export class Simulation {
     this.trafficTravel = this.flow.travel; // how far traffic has gone on average, for the stall rule
     this.lastTraffic = this.flow.front();
 
-    for (const car of this.cars) car.update(this.road.borders, this.traffic);
+    // Each car only needs the borders it can touch or its rays can reach (on a straight road: both lines).
+    const { rayLength, raySpread } = this.architecture;
+    const ahead = rayLength + CAR_H;
+    const behind = CAR_H + rayLength * Math.max(0, -Math.cos((raySpread * Math.PI) / 360)); // rays past 90° look back
+    for (const car of this.cars) car.update(this.road.bordersNear(car.y - ahead, car.y + behind), this.traffic);
     this.leader = this.#pickLeader();
 
     if (this.mode !== 'drive') this.#dropStalledCars();

@@ -102,17 +102,21 @@ export class Traffic {
     layout ??= generateTrafficLayout({ seed, laneCount: road.laneCount, rows });
     this.road = road;
     this.laneChangeEvery = laneChangeEvery;
-    this.moving = speedSpread > 0 || Boolean(laneChangeEvery); // calm traffic needs no decisions
+    // Cars at different speeds or changing lanes have to keep out of each other's way. Calm traffic doesn't, and
+    // on a straight road it needs no decisions at all; on a curvy road every car still steers along its lane.
+    this.interacting = speedSpread > 0 || Boolean(laneChangeEvery);
+    this.moving = this.interacting || road.curved;
     this.frame = 0;
     this.rng = mulberry32(seed ^ 0x5bd1e995); // calm draws nothing from it
 
     this.cars = layout.map(({ lane, y }, i) => {
       const cruise = speedSpread > 0 ? TRAFFIC_SPEED + (this.rng() * 2 - 1) * speedSpread : TRAFFIC_SPEED;
-      const car = new Car(road.getLaneCenter(lane), y, CAR_W, CAR_H, {
+      const car = new Car(road.getLaneCenter(lane, y), y, CAR_W, CAR_H, {
         type: 'dummy',
         maxSpeed: cruise,
         color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
       });
+      car.angle = road.headingAt(y);
       return Object.assign(car, { lane, targetLane: lane, cruise, nextChange: this.#nextChange() });
     });
   }
@@ -137,7 +141,7 @@ export class Traffic {
   step() {
     this.frame++;
     if (this.moving) for (const car of this.cars) this.#drive(car);
-    for (const car of this.cars) car.update(this.road.borders, []);
+    for (const car of this.cars) car.update(this.road.bordersNear(car.y - CAR_H, car.y + CAR_H), []);
   }
 
   #nextChange() {
@@ -147,6 +151,22 @@ export class Traffic {
   }
 
   #drive(car) {
+    if (this.interacting) this.#keepClear(car);
+
+    // Steer smoothly towards the centre of the target lane, along the road's direction.
+    const dx = this.road.getLaneCenter(car.targetLane, car.y) - car.x;
+    const heading = this.road.headingAt(car.y);
+    if (Math.abs(dx) < 0.5) {
+      car.x += dx;
+      car.angle = heading;
+      car.lane = car.targetLane;
+    } else {
+      car.angle = heading + clamp(-dx * STEER_GAIN, -MAX_STEER, MAX_STEER);
+    }
+  }
+
+  /** Speed and lane changes among traffic: keep a safe distance, never wall off the road, change lanes when due. */
+  #keepClear(car) {
     // Keep a safe distance: no faster than the car ahead once close, a little slower if too close.
     let limit = car.cruise;
     const ahead = this.#carAhead(car);
@@ -164,16 +184,6 @@ export class Traffic {
     car.maxSpeed = Math.max(0, limit);
 
     if (car.lane === car.targetLane && this.frame >= car.nextChange) this.#changeLane(car);
-
-    // Steer smoothly towards the centre of the target lane.
-    const dx = this.road.getLaneCenter(car.targetLane) - car.x;
-    if (Math.abs(dx) < 0.5) {
-      car.x += dx;
-      car.angle = 0;
-      car.lane = car.targetLane;
-    } else {
-      car.angle = clamp(-dx * STEER_GAIN, -MAX_STEER, MAX_STEER);
-    }
   }
 
   /**

@@ -29,6 +29,8 @@ network, mutation, and the canvas rendering of both the road and the network.
   and results can be compared fairly.
 - **Moving traffic**: calm (one speed, no lane changes), normal or chaotic (varied speeds and lane changes). Traffic
   never hits itself and never walls off the road, and the same seed always gives the same traffic.
+- **Curvy roads**: a straight road, or one that bends left and right, with curves generated from the track seed. Traffic
+  follows its lanes round the bends and the camera follows the road.
 - **Elitism**: the best brain always drives unchanged in the next generation, so the record can never go backwards.
 - **Early stopping**: cars that crash, fall far behind or stop gaining on the traffic are taken out, so generations
   stay short.
@@ -179,6 +181,23 @@ without, none of them cleared an unseen one, and records mostly stalled after th
 now is the search itself, which keeps finding a brain that knows one track's traffic by heart and then stops improving.
 Calm stays the default, the demo brain stays a calm-traffic brain, and *Sense motion* stays an option, off by default.
 
+**Curvy roads.** A curvy road ([#15](https://github.com/Yoyito3D1/self-driving-car/issues/15)) adds two sine waves to
+the centre line, with their own random stream of the track seed, so the traffic layout stays the same on both roads. The curves
+ease in after the start line and are scaled so they are never steeper than 0.35 px sideways per px forward. A
+car that only drives straight ahead leaves the road, and a test checks that. The road never turns back on itself, so distance can still
+be measured as height up the screen and none of the fitness, stall or benchmark code changed. Each car gets only the border
+segments near it, so a frame costs about 0.22 ms instead of 0.14 ms for 150 cars. Curves turned out to be about as
+learnable as a straight road, and they teach more:
+
+| Trained on (calm, 100 generations, 12 runs) | Runs that cleared their track | Unseen curvy tracks cleared | Unseen straight tracks cleared |
+| --- | --- | --- | --- |
+| Straight road | 4 of 12 | not measured | 8.2% |
+| Curvy road | 6 of 12 | 8.0% | 8.3% |
+
+Brains trained on curves do as well on straight roads as brains trained there. The demo brain goes the other way:
+it clears 50 of 50 straight tracks and 0 of 50 curvy ones, because it learned to steer only around traffic and never along
+the road. Straight stays the default.
+
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
 brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11)). Two findings:
@@ -225,6 +244,7 @@ npm run train -- --fitness smooth                     # penalise zig-zagging and
 npm run train -- --rays 9 --spread 120 --hidden 8     # another sensor fan and network
 npm run train -- --traffic chaotic                    # varied speeds and lane changes
 npm run train -- --traffic normal --motion            # also feed each ray's closing speed
+npm run train -- --road curvy                         # curves generated from the track seed
 npm run train -- --help                               # all options
 ```
 
@@ -239,6 +259,7 @@ training is never allowed to use (their seeds are held out), and reports how man
 
 ```bash
 npm run benchmark -- --brain brains/best.json             # add --verbose for one line per track
+npm run benchmark -- --brain brains/best.json --road curvy  # on the curvy version of the same tracks
 ```
 
 First results (100 generations × 150 cars each, scored on the 50 unseen tracks):
@@ -294,7 +315,7 @@ src/
   car.js              Car physics, collisions, fitness, drawing; connects sensor → brain → controls
   sensor.js           Ray casting and readings (count, length and spread from the architecture)
   network.js          Neural network: feed-forward, mutation, crossover, clone, (de)serialisation
-  road.js             Lanes and borders
+  road.js             Lanes and borders, straight or curvy (curves from the track seed)
   traffic.js          Seeded PRNG, traffic layout, and how traffic drives (speeds, lane changes)
   controls.js         Keyboard / dummy / AI controls
   visualizer.js       Draws the network on a canvas, whatever its size
