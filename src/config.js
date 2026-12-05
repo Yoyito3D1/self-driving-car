@@ -25,6 +25,22 @@ export const MAX_FRAMES = 20000;
 export const PX_PER_METRE = 10;
 
 /**
+ * The car's sensors and network (issue #13). These defaults are what the demo brain was trained with;
+ * the page and the trainer can choose others within the limits ([min, max]). Ray spread is in degrees.
+ */
+export const SENSOR_RAYS = 5;
+export const RAY_LENGTH = 160;
+export const RAY_SPREAD = 90;
+export const HIDDEN_LAYERS = [6];
+export const ARCHITECTURE_LIMITS = {
+  rays: [3, 15],
+  rayLength: [60, 400],
+  raySpread: [10, 270], // at 360° the first and last rays would point the same way
+  hiddenLayers: [1, 3],
+  hiddenSize: [1, 16],
+};
+
+/**
  * Track seeds from here up are held out for the benchmark and never used for training.
  * Training and the page pick random seeds below this.
  */

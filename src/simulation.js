@@ -1,7 +1,7 @@
 // One run of the world: a road, the traffic and a set of cars, stepped frame by frame.
 // Pure logic, no rendering, so it runs the same in the page and in Node (tests, headless training).
 import { Road } from './road.js';
-import { BRAIN_SHAPE, Car } from './car.js';
+import { Car, DEFAULT_ARCHITECTURE, brainFits, brainShape } from './car.js';
 import { NeuralNetwork } from './network.js';
 import { bestIndex, createPopulation } from './evolution.js';
 import { generateTrafficLayout } from './traffic.js';
@@ -42,6 +42,7 @@ export function fitnessPenalties(fitness) {
  *  - 'drive': one keyboard car (browser only); its brain still runs, to show what the AI would do.
  *
  * `fitness` is 'distance' or 'smooth' (distance minus penalties for steering changes and braking).
+ * `architecture` is the cars' sensors and network (see DEFAULT_ARCHITECTURE in car.js); brains must fit it.
  */
 export class Simulation {
   constructor({
@@ -56,11 +57,18 @@ export class Simulation {
     parents,
     crossover = false,
     fitness = 'distance',
+    architecture = DEFAULT_ARCHITECTURE,
     rows = TRAFFIC_ROWS,
     rng = Math.random,
   } = {}) {
     this.mode = mode;
     this.penalties = fitnessPenalties(fitness);
+    this.architecture = architecture;
+    const misfit = [brain, ...(brains ?? [])].find((b) => b && !brainFits(b, architecture));
+    if (misfit) {
+      const shape = (s) => s.join(' → ');
+      throw new Error(`A brain of shape ${shape(NeuralNetwork.shape(misfit))} does not fit ${shape(brainShape(architecture))}`);
+    }
     this.road = createRoad();
 
     const layout = generateTrafficLayout({ seed: trackSeed, laneCount: LANES, rows });
@@ -90,13 +98,21 @@ export class Simulation {
   #createCars({ population, mutation, brain, brains, elite, randomShare, parents, crossover, rng }) {
     const x = this.road.getLaneCenter(Math.floor(LANES / 2));
     const make = (type, carBrain, color) =>
-      new Car(x, START_Y, CAR_W, CAR_H, { type, maxSpeed: AI_SPEED, brain: carBrain, color, penalties: this.penalties });
-    const copy = () => (brain ? NeuralNetwork.clone(brain) : new NeuralNetwork(BRAIN_SHAPE, rng));
+      new Car(x, START_Y, CAR_W, CAR_H, {
+        type,
+        maxSpeed: AI_SPEED,
+        brain: carBrain,
+        color,
+        penalties: this.penalties,
+        architecture: this.architecture,
+      });
+    const shape = brainShape(this.architecture);
+    const copy = () => (brain ? NeuralNetwork.clone(brain) : new NeuralNetwork(shape, rng));
 
     if (this.mode === 'drive') return [make('keys', copy(), '#f472b6')];
     if (this.mode === 'demo') return [make('ai', copy(), '#22d3ee')];
 
-    const generation = brains ?? createPopulation({ brain, parents, crossover, population, mutation, randomShare, rng });
+    const generation = brains ?? createPopulation({ brain, shape, parents, crossover, population, mutation, randomShare, rng });
     const cars = generation.map((carBrain) => make('ai', carBrain));
     cars[0].isElite = brains ? elite : Boolean(brain);
     return cars;

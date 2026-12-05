@@ -1,25 +1,40 @@
 import { NeuralNetwork } from './network.js';
-import { BRAIN_SHAPE } from './car.js';
+import { DEFAULT_ARCHITECTURE, brainFits, brainShape, parseArchitecture } from './car.js';
 import { parseHistory } from './history.js';
 
 // v2: a saved state with no brain now means "chose random" (Reset brain); v1 saved that on every first visit.
 const KEY = 'self-driving-car:v2';
 
 // Saved state format, shared by localStorage and brain files written by `npm run train`:
-// { brain, fitness, fitnessMode, generation, trackSeed, history }
-// `history` feeds the progress chart (see history.js). `fitnessMode` says how `fitness` (the record) was scored:
-// 'distance' or 'smooth' (issue #12). Both are optional, so older saves still load (as 'distance').
+// { brain, architecture, fitness, fitnessMode, generation, trackSeed, history }
+// `architecture` is the sensors and network the brain was made for (issue #13; see car.js). `history` feeds the
+// progress chart (see history.js). `fitnessMode` says how `fitness` (the record) was scored: 'distance' or 'smooth'
+// (issue #12). All three are optional, so older saves still load (default network, scored by distance).
 
-export function serializeState({ brain, fitness, fitnessMode = 'distance', generation, trackSeed, history = [] }) {
-  return JSON.stringify({ brain, fitness, fitnessMode, generation, trackSeed, history });
+export function serializeState({
+  brain,
+  architecture = DEFAULT_ARCHITECTURE,
+  fitness,
+  fitnessMode = 'distance',
+  generation,
+  trackSeed,
+  history = [],
+}) {
+  return JSON.stringify({ brain, architecture, fitness, fitnessMode, generation, trackSeed, history });
 }
 
-/** Turns parsed JSON into { brain, fitness, fitnessMode, generation, trackSeed, history }, or null if it is broken. */
+/**
+ * Turns parsed JSON into { brain, architecture, fitness, fitnessMode, generation, trackSeed, history },
+ * or null if it is broken (a nonsense architecture included).
+ */
 export function parseState(data) {
   if (!data || typeof data !== 'object') return null;
+  const architecture = data.architecture === undefined ? parseArchitecture(DEFAULT_ARCHITECTURE) : parseArchitecture(data.architecture);
+  if (!architecture) return null;
   try {
     return {
       brain: data.brain ? NeuralNetwork.fromJSON(data.brain) : null,
+      architecture,
       fitness: Number.isFinite(data.fitness) && data.fitness >= 0 ? data.fitness : 0,
       fitnessMode: data.fitnessMode === 'smooth' ? 'smooth' : 'distance',
       generation: Number.isSafeInteger(data.generation) && data.generation >= 1 ? data.generation : 1,
@@ -39,19 +54,14 @@ export function recordFor(state, { trackSeed, fitnessMode }) {
   return state && state.trackSeed === trackSeed && state.fitnessMode === fitnessMode ? state.fitness : 0;
 }
 
-/** True if `brain` has the shape of the current network (brains saved by an older version may not). */
-export function brainFitsCurrentNetwork(brain) {
-  const shape = NeuralNetwork.shape(brain);
-  return shape.length === BRAIN_SHAPE.length && shape.every((n, i) => n === BRAIN_SHAPE[i]);
-}
-
 /**
  * Should the page start from the pre-trained brain? Yes on a first visit, when the saved data is
- * unreadable, or when the saved brain is from an older network. A saved state with no brain means
+ * unreadable, or when the saved brain doesn't fit the network saved with it (e.g. a brain from before #13 with an
+ * older network). A saved state with no brain means
  * the visitor chose random networks ("Reset brain"), so that choice is kept.
  */
 export function needsPretrained(stored) {
-  return !stored || (stored.brain !== null && !brainFitsCurrentNetwork(stored.brain));
+  return !stored || (stored.brain !== null && !brainFits(stored.brain, stored.architecture ?? DEFAULT_ARCHITECTURE));
 }
 
 /** File name for an exported brain, e.g. brain-gen250-track2010.json (generations trained, training track). */
@@ -62,7 +72,8 @@ export function brainFileName({ generation, trackSeed }) {
 
 /**
  * Reads a brain file (exported from the page or written by `npm run train`).
- * Returns { state } if it holds a brain for the current network, otherwise { error } with a message for the visitor.
+ * Returns { state } (with the brain's own architecture) if it holds a usable brain, otherwise { error } with a
+ * message for the visitor.
  */
 export function readBrainFile(text) {
   let data;
@@ -72,11 +83,18 @@ export function readBrainFile(text) {
     return { error: 'This is not a JSON file.' };
   }
   const state = data && typeof data === 'object' && !Array.isArray(data) && 'brain' in data ? parseState(data) : null;
+  if (state === null && data?.brain && data.architecture !== undefined && !parseArchitecture(data.architecture)) {
+    return { error: "This brain's sensors and layers are outside what this page supports." };
+  }
   if (!state) return { error: 'This is not a brain file: its format is not recognised.' };
   if (!state.brain) return { error: 'This file has no brain in it.' };
-  if (!brainFitsCurrentNetwork(state.brain)) {
+  if (!brainFits(state.brain, state.architecture)) {
     const shape = (s) => s.join(' → ');
-    return { error: `This brain has the shape ${shape(NeuralNetwork.shape(state.brain))}; this version needs ${shape(BRAIN_SHAPE)}.` };
+    return {
+      error:
+        `This brain has the shape ${shape(NeuralNetwork.shape(state.brain))}, ` +
+        `but the sensors and layers saved with it need ${shape(brainShape(state.architecture))}.`,
+    };
   }
   return { state };
 }

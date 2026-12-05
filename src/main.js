@@ -1,6 +1,6 @@
 // The page: canvas rendering, camera, UI controls, timers and saving.
 // The rules of the world live in simulation.js.
-import { SENSOR_RAYS } from './car.js';
+import { DEFAULT_ARCHITECTURE, brainFits, brainShape, parseArchitecture, parseHiddenLayers } from './car.js';
 import { Simulation } from './simulation.js';
 import { adaptiveMutation, chooseParent, parentPool } from './evolution.js';
 import { drawNetwork } from './visualizer.js';
@@ -8,7 +8,6 @@ import { CHART_COLORS, drawProgressChart, entryIndexAt } from './chart.js';
 import { addEntry, generationStats } from './history.js';
 import {
   brainFileName,
-  brainFitsCurrentNetwork,
   loadState,
   needsPretrained,
   parseState,
@@ -19,7 +18,8 @@ import {
 import { CROSSOVER, FITNESS, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
 import { clamp, lerp } from './utils.js';
 
-const INPUT_LABELS = [...Array.from({ length: SENSOR_RAYS }, (_, i) => `s${i + 1}`), 'v'];
+/** s1 … sN for the rays, then v for speed. */
+const inputLabels = (inputs) => [...Array.from({ length: inputs - 1 }, (_, i) => `s${i + 1}`), 'v'];
 const OUTPUT_LABELS = ['↑', '←', '→', '↓'];
 const PRETRAINED_URL = new URL('../brains/pretrained.json', import.meta.url); // relative: works under any subpath
 const HINTS = {
@@ -58,6 +58,7 @@ const app = {
   trackSeed: stored?.trackSeed ?? randomSeed(), // the training track
   runSeed: null, // the track of the current run
   record: stored?.fitness ?? 0,
+  architecture: stored?.architecture ?? parseArchitecture(DEFAULT_ARCHITECTURE), // the cars' sensors and network
   stagnation: 0, // generations in a row without a new record
   parents: null, // the next generation's parents (top K), in memory only; null = just the saved brain
   history: stored?.history ?? [], // one entry per training generation, for the chart
@@ -78,10 +79,10 @@ const scoreUnit = () => (settings.fitness === 'smooth' ? 'pts' : 'm');
 const score = (px) => `${Math.round(px / PX_PER_METRE)} ${scoreUnit()}`;
 const trackName = () => `#${String((app.runSeed ?? app.trackSeed) % 10000).padStart(4, '0')}`;
 
-/** The stored brain, if it exists and matches the current network shape. */
+/** The stored brain, if it exists and fits the current network. */
 function savedBrain() {
   const brain = loadState()?.brain;
-  return brain && brainFitsCurrentNetwork(brain) ? brain : null;
+  return brain && brainFits(brain, app.architecture) ? brain : null;
 }
 
 /** The brain shipped with the site, or null if it can't be loaded (the page then starts from random brains). */
@@ -90,7 +91,7 @@ async function fetchPretrained() {
     const response = await fetch(PRETRAINED_URL);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const state = parseState(await response.json());
-    if (!state?.brain || !brainFitsCurrentNetwork(state.brain)) throw new Error('not a valid brain for this network');
+    if (!state?.brain || !brainFits(state.brain, state.architecture)) throw new Error('not a valid brain file');
     return state;
   } catch (error) {
     console.warn('Could not load the pre-trained brain:', error);
@@ -98,12 +99,25 @@ async function fetchPretrained() {
   }
 }
 
-/** Takes over a brain from a file (pre-trained or imported); training continues on the current track. */
+/**
+ * Takes over a brain from a file (pre-trained or imported), with the sensors and network it was made for.
+ * Training continues on the current track.
+ */
 function useBrain(state) {
   // Its record was set on other tracks (or averaged over several), so it doesn't apply here: start from 0.
-  const { brain, generation, history } = state;
-  if (!saveState({ brain, fitness: 0, fitnessMode: settings.fitness, generation, trackSeed: app.trackSeed, history })) return false;
-  Object.assign(app, { generation, history, record: 0, stagnation: 0, parents: null });
+  const { brain, architecture, generation, history } = state;
+  const saved = saveState({
+    brain,
+    architecture,
+    fitness: 0,
+    fitnessMode: settings.fitness,
+    generation,
+    trackSeed: app.trackSeed,
+    history,
+  });
+  if (!saved) return false;
+  Object.assign(app, { architecture, generation, history, record: 0, stagnation: 0, parents: null });
+  showArchitecture();
   return true;
 }
 
@@ -153,6 +167,7 @@ async function importBrain(file) {
 function persist(brain, fitness) {
   return saveState({
     brain,
+    architecture: app.architecture,
     fitness,
     fitnessMode: settings.fitness,
     generation: app.generation,
@@ -176,6 +191,7 @@ function startRun() {
     parents: app.parents?.slice(0, settings.parents), // K may have been lowered since the pool was made
     crossover: settings.crossover,
     fitness: settings.fitness,
+    architecture: app.architecture,
     trackSeed: app.runSeed,
     brain: savedBrain(),
   });
@@ -284,7 +300,7 @@ function draw() {
 
   netCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
   drawNetwork(netCtx, leader.brain, netCanvas.width / ratio, netCanvas.height / ratio, {
-    inputLabels: INPUT_LABELS,
+    inputLabels: inputLabels(leader.brain.levels[0].inputs.length),
     outputLabels: OUTPUT_LABELS,
   });
 }
@@ -397,6 +413,76 @@ function setPaused(paused) {
   $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
 }
 
+// ---------------------------------------------------------------- sensors and network
+const archInputs = () => ({ rays: $('archRays'), length: $('archLength'), spread: $('archSpread'), hidden: $('archHidden') });
+
+/** Fills the "Sensors and network" form and the network caption from the current architecture. */
+function showArchitecture() {
+  const a = app.architecture;
+  const f = archInputs();
+  f.rays.value = a.rays;
+  f.length.value = a.rayLength;
+  f.spread.value = a.raySpread;
+  f.hidden.value = a.hidden.join(', ');
+  $('rayCount').textContent = a.rays;
+  checkArchitectureForm();
+}
+
+/** The architecture typed in the form, or null; shows the resulting network, or what is wrong. */
+function checkArchitectureForm() {
+  const f = archInputs();
+  const hidden = parseHiddenLayers(f.hidden.value);
+  const typed = {
+    rays: Number(f.rays.value),
+    rayLength: Number(f.length.value),
+    raySpread: Number(f.spread.value),
+    hidden: hidden ?? [],
+  };
+  const architecture = hidden && parseArchitecture(typed);
+  const fieldOk = {
+    rays: parseArchitecture({ ...DEFAULT_ARCHITECTURE, rays: typed.rays }) !== null,
+    length: parseArchitecture({ ...DEFAULT_ARCHITECTURE, rayLength: typed.rayLength }) !== null,
+    spread: parseArchitecture({ ...DEFAULT_ARCHITECTURE, raySpread: typed.raySpread }) !== null,
+    hidden: hidden !== null,
+  };
+  for (const [name, ok] of Object.entries(fieldOk)) f[name].setAttribute('aria-invalid', String(!ok));
+  const note = $('archShape');
+  note.classList.toggle('error', !architecture);
+  note.textContent = architecture
+    ? `Network: ${brainShape(architecture).join(' → ')}`
+    : 'Check the values in red: rays 3–15, ray length 60–400, spread 10–270, 1–3 hidden layers of 1–16.';
+  $('archApply').disabled = !architecture || sameArchitecture(architecture, app.architecture);
+  return architecture;
+}
+
+const sameArchitecture = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function bindArchitectureForm() {
+  showArchitecture();
+  for (const input of Object.values(archInputs())) input.addEventListener('input', checkArchitectureForm);
+  $('archDefault').addEventListener('click', () => {
+    const f = archInputs();
+    const d = DEFAULT_ARCHITECTURE;
+    f.rays.value = d.rays;
+    f.length.value = d.rayLength;
+    f.spread.value = d.raySpread;
+    f.hidden.value = d.hidden.join(', ');
+    checkArchitectureForm();
+  });
+  $('archForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const architecture = checkArchitectureForm();
+    if (!architecture || sameArchitecture(architecture, app.architecture)) return;
+    // A brain only fits the network it was made for, so a new network starts again from random brains.
+    if (savedBrain() && !confirm("Your trained brain can't drive with a different network. Start again from random brains?")) return;
+    Object.assign(app, { architecture, generation: 1, record: 0, stagnation: 0, parents: null, history: [] });
+    persist(null, 0); // no brain = random networks, also on the next visit
+    showArchitecture();
+    drawChart();
+    startRun();
+  });
+}
+
 function bindUI() {
   document.querySelectorAll('[data-mode-button]').forEach((b) => {
     b.addEventListener('click', () => setMode(b.dataset.modeButton));
@@ -486,6 +572,8 @@ function bindUI() {
     drawChart();
     startRun();
   });
+  bindArchitectureForm();
+
   $('resetBtn').addEventListener('click', () => {
     if (!confirm('Forget the trained brain and start again from random networks?')) return;
     app.generation = 1;

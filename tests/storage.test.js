@@ -44,10 +44,10 @@ test('broken data gives null instead of throwing', () => {
   assert.equal(parseState({ brain: { levels: 'nope' } }), null);
 });
 
-test('brainFitsCurrentNetwork checks the network shape', async () => {
-  const { brainFitsCurrentNetwork } = await import('../src/storage.js');
-  assert.equal(brainFitsCurrentNetwork(new NeuralNetwork(BRAIN_SHAPE)), true);
-  assert.equal(brainFitsCurrentNetwork(new NeuralNetwork([3, 4, 4])), false);
+test('brainFits checks the network shape (default network unless told otherwise)', async () => {
+  const { brainFits } = await import('../src/car.js');
+  assert.equal(brainFits(new NeuralNetwork(BRAIN_SHAPE)), true);
+  assert.equal(brainFits(new NeuralNetwork([3, 4, 4])), false);
 });
 
 test('needsPretrained: first visit, broken data or an old network start from the pre-trained brain', async () => {

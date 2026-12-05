@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { benchmark } from '../src/benchmark.js';
 import { parseState } from '../src/storage.js';
+import { brainFits } from '../src/car.js';
 import { BENCHMARK_TRACKS, PX_PER_METRE } from '../src/config.js';
 
 const HELP = `Score a trained brain on ${BENCHMARK_TRACKS} fixed tracks that training never uses.
@@ -50,11 +51,12 @@ try {
   fail(`could not read ${values.brain}: ${error.message}`);
 }
 if (!state?.brain) fail(`${values.brain} does not contain a valid brain`);
+if (!brainFits(state.brain, state.architecture)) fail(`${values.brain}: the brain does not fit the network saved with it`);
 
 const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
 const percent = (x) => `${Math.round(x * 100)}%`;
 const started = Date.now();
-const score = benchmark(state.brain, { tracks });
+const score = benchmark(state.brain, { tracks, architecture: state.architecture });
 
 if (values.verbose) {
   for (const r of score.results) {

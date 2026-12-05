@@ -10,14 +10,14 @@ export function benchmarkSeeds(count = BENCHMARK_TRACKS) {
 }
 
 /**
- * Drives `brain` alone on each benchmark track (same rules as Demo mode) and returns
+ * Drives `brain` (with its `architecture`, default: the default network) alone on each benchmark track (same rules as Demo mode) and returns
  * { tracks, cleared, clearedRate, averageDistance, averageOvertaken, steeringPerKm, brakingPerKm, results }.
  * averageOvertaken is the average fraction of traffic left behind (0 to 1). steeringPerKm and brakingPerKm
  * (steering changes and braking frames per km driven) measure how smoothly it drives: lower is smoother.
  */
-export function benchmark(brain, { tracks = BENCHMARK_TRACKS, rows } = {}) {
+export function benchmark(brain, { tracks = BENCHMARK_TRACKS, architecture, rows } = {}) {
   const results = benchmarkSeeds(tracks).map((seed) => {
-    const sim = new Simulation({ mode: 'demo', trackSeed: seed, brain, rows });
+    const sim = new Simulation({ mode: 'demo', trackSeed: seed, brain, architecture, rows });
     while (!sim.step());
     const car = sim.cars[0];
     return {

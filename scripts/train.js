@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { train } from '../src/trainer.js';
 import { parseState, recordFor, serializeState } from '../src/storage.js';
+import { DEFAULT_ARCHITECTURE, brainFits, brainShape, parseArchitecture, parseHiddenLayers } from '../src/car.js';
 import { mulberry32 } from '../src/traffic.js';
 import { CROSSOVER, FITNESS, HELD_OUT_SEED_START, PARENTS, PX_PER_METRE, RANDOM_SHARE } from '../src/config.js';
 
@@ -30,6 +31,12 @@ Usage: npm run train -- [options]
                       so cars learn to drive without zig-zagging
                       (default: from --resume, else ${FITNESS}). Smooth scores
                       are shown in points: metres minus penalties
+  --rays <n>          sensor rays, 3 to 15 (default ${DEFAULT_ARCHITECTURE.rays})
+  --ray-length <px>   how far the rays reach, 60 to 400 (default ${DEFAULT_ARCHITECTURE.rayLength})
+  --spread <degrees>  angle the rays fan out over, 10 to 270 (default ${DEFAULT_ARCHITECTURE.raySpread})
+  --hidden <sizes>    hidden layers, e.g. 6 or 8,6: 1 to 3 layers of 1 to 16
+                      neurons (default ${DEFAULT_ARCHITECTURE.hidden.join(',')}). A resumed brain keeps
+                      its own sensors and layers
   --seed <n>          first track seed (default: from --resume, else random)
   --tracks <n>        stop after clearing this many tracks in total (default 1)
   --tracks-per-gen <n>  drive every generation on n tracks (seed, seed + 1, …)
@@ -62,6 +69,10 @@ function readArgs() {
         crossover: { type: 'boolean', default: false },
         'no-crossover': { type: 'boolean', default: false },
         fitness: { type: 'string' },
+        rays: { type: 'string' },
+        'ray-length': { type: 'string' },
+        spread: { type: 'string' },
+        hidden: { type: 'string' },
         seed: { type: 'string' },
         tracks: { type: 'string', default: '1' },
         'tracks-per-gen': { type: 'string', default: '1' },
@@ -92,7 +103,24 @@ function readArgs() {
   const randomShare = Number(values['random-share']);
   if (!(randomShare >= 0 && randomShare <= 0.5)) fail('--random-share must be a number from 0 to 0.5');
 
+  const custom = ['rays', 'ray-length', 'spread', 'hidden'].filter((name) => values[name] !== undefined);
+  if (custom.length && values.resume) fail(`--${custom[0]} can't be used with --resume: a resumed brain keeps its own network`);
+  let architecture = DEFAULT_ARCHITECTURE;
+  if (custom.length) {
+    const hidden = values.hidden === undefined ? DEFAULT_ARCHITECTURE.hidden : parseHiddenLayers(values.hidden);
+    if (!hidden) fail('--hidden must be 1 to 3 layer sizes from 1 to 16, like 6 or 8,6');
+    const number = (name, fallback) => (values[name] === undefined ? fallback : Number(values[name]));
+    architecture = parseArchitecture({
+      rays: number('rays', DEFAULT_ARCHITECTURE.rays),
+      rayLength: number('ray-length', DEFAULT_ARCHITECTURE.rayLength),
+      raySpread: number('spread', DEFAULT_ARCHITECTURE.raySpread),
+      hidden,
+    });
+    if (!architecture) fail('--rays must be 3 to 15, --ray-length 60 to 400 and --spread 10 to 270');
+  }
+
   return {
+    architecture,
     generations: int('generations', 1, 100000),
     population: int('population', 1, 5000),
     mutation,
@@ -118,6 +146,7 @@ function readResume(file) {
     fail(`could not read ${file}: ${error.message}`);
   }
   if (!state?.brain) fail(`${file} does not contain a valid brain`);
+  if (!brainFits(state.brain, state.architecture)) fail(`${file}: the brain does not fit the network saved with it`);
   return state;
 }
 
@@ -125,6 +154,7 @@ const args = readArgs();
 const resumed = args.resume ? readResume(args.resume) : null;
 const seed = args.seed ?? resumed?.trackSeed ?? Math.floor(Math.random() * 1e9);
 args.fitness ??= resumed?.fitnessMode ?? FITNESS; // keep scoring a resumed brain the way it was trained
+if (resumed) args.architecture = resumed.architecture;
 const metres = (px) => `${Math.round(px / PX_PER_METRE)} ${args.fitness === 'smooth' ? 'pts' : 'm'}`;
 mkdirSync(dirname(args.out), { recursive: true });
 
@@ -132,7 +162,8 @@ console.log(
   `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}` +
     `${args.adaptive ? ' (adaptive)' : ' (fixed)'}, ${Math.round(args.randomShare * 100)}% random newcomers, ` +
     `${args.parents} parent(s)${args.crossover && args.parents > 1 ? ' with crossover' : ''}, ` +
-    `${args.fitness} fitness, track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
+    `${args.fitness} fitness, network ${brainShape(args.architecture).join('→')}, ${args.architecture.rays} rays ` +
+    `${args.architecture.rayLength} px over ${args.architecture.raySpread}°, track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
     (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
     ` → ${args.out}`,
 );
@@ -150,6 +181,7 @@ try {
   parents: args.parents,
   crossover: args.crossover,
   fitness: args.fitness,
+  architecture: args.architecture,
   seed,
   tracks: args.tracks,
   tracksPerGeneration: args.tracksPerGeneration,
@@ -181,6 +213,7 @@ try {
         brain: parent.brain,
         fitness: parent.record,
         fitnessMode: args.fitness,
+        architecture: args.architecture,
         generation: report.generation + 1,
         trackSeed: report.trackSeed,
       }),

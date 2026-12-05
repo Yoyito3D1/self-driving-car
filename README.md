@@ -21,6 +21,8 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
   (keyboard, or on-screen buttons on phones, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
+- **Configurable sensors and network**: 3 to 15 rays, their length and spread, and 1 to 3 hidden layers, in the page
+  (*Sensors and network*) or the trainer. The choice is saved, exported and imported with the brain.
 - **Progress chart**: best and average distance of every training generation (the last 200), with the generations that
   cleared the track marked. Hover it for the numbers. It is saved with the brain.
 - **Reproducible tracks**: traffic comes from a seeded PRNG, so every car in a generation faces exactly the same road
@@ -129,6 +131,22 @@ brain smoother. So it stays an option, off by default. Two traps it fell into on
 cleared the track could outscore the one that had (now the clearer always wins), and with penalties alone the first random
 generations all scored 0 (now penalties take at most half the distance).
 
+**Choosing the sensors and network.** The 5 rays and 6 hidden neurons came from the tutorial; nobody had tried others.
+Now they can be changed ([#13](https://github.com/Yoyito3D1/self-driving-car/issues/13)). 16 training runs each, 100
+generations from random brains on two tracks:
+
+| Network | Runs that cleared their track | Unseen tracks cleared (average) | Best brain | Time per generation |
+| --- | --- | --- | --- | --- |
+| 3 rays, 4 hidden | 4/16 | 13% | 100% | 0.29 s |
+| 5 rays, 6 hidden (default) | 9/16 | 24% | 76% | 0.42 s |
+| 9 rays over 120°, 8 hidden | 15/16 | 28% | 58% | 0.54 s |
+| 15 rays over 150°, 8 + 6 hidden | 10/16 | 22% | 84% | 0.58 s |
+
+More rays make training much more reliable (9 rays got going in 15 of 16 runs), while 15 rays and two hidden layers add
+cost without helping on average. The surprise is the other end: one 3-ray brain with 4 hidden neurons, after only 18
+generations, clears all 50 unseen tracks and steers 5 times per km instead of 460. Small networks rarely get going, but
+when they do they generalise well: fewer weights leave less to overfit.
+
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
 brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11)). Two findings:
@@ -172,6 +190,7 @@ npm run train -- --generations 50 --resume brains/best.json   # keep going
 npm run train -- --tracks 5 --generations 500         # clear 5 different tracks in a row
 npm run train -- --tracks-per-gen 5                   # rank brains by their average over 5 tracks
 npm run train -- --fitness smooth                     # penalise zig-zagging and braking
+npm run train -- --rays 9 --spread 120 --hidden 8     # another sensor fan and network
 npm run train -- --help                               # all options
 ```
 
@@ -237,12 +256,12 @@ src/
   config.js           All tunables
   main.js             Page: rendering, camera, UI, generations, saving
   car.js              Car physics, collisions, fitness, drawing; connects sensor → brain → controls
-  sensor.js           Ray casting and readings
+  sensor.js           Ray casting and readings (count, length and spread from the architecture)
   network.js          Neural network: feed-forward, mutation, crossover, clone, (de)serialisation
   road.js             Lanes and borders
   traffic.js          Seeded PRNG and deterministic traffic layout
   controls.js         Keyboard / dummy / AI controls
-  visualizer.js       Draws the network on a canvas
+  visualizer.js       Draws the network on a canvas, whatever its size
   history.js          Best and average distance per generation, for the chart
   chart.js            Draws the progress chart on a canvas
   storage.js          Saves and loads the best brain and the chart history

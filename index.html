@@ -69,7 +69,7 @@
         <canvas id="networkCanvas"></canvas>
         <figcaption>
           Leader's brain: <span class="pos">positive</span> / <span class="neg">negative</span> weights.
-          Inputs are 5 distance sensors + speed; outputs are ↑ ← → ↓.
+          Inputs are <span id="rayCount">5</span> distance sensors + speed; outputs are ↑ ← → ↓.
         </figcaption>
       </figure>
 
@@ -106,9 +106,32 @@
         <p class="keys">Keys: <kbd>P</kbd> pause · <kbd>R</kbd> restart run</p>
       </div>
 
+      <details class="advanced train-only">
+        <summary>Sensors and network</summary>
+        <form id="archForm" class="controls" novalidate>
+          <label>Rays (3–15)
+            <input id="archRays" type="number" min="3" max="15" step="1" required>
+          </label>
+          <label>Ray length (60–400 px)
+            <input id="archLength" type="number" min="60" max="400" step="10" required>
+          </label>
+          <label>Spread (10–270°)
+            <input id="archSpread" type="number" min="10" max="270" step="5" required>
+          </label>
+          <label>Hidden layers (e.g. 6 or 8,6)
+            <input id="archHidden" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" required>
+          </label>
+          <p class="keys" id="archShape" aria-live="polite"></p>
+          <div class="buttons">
+            <button type="submit" id="archApply">Apply and start from random brains</button>
+            <button type="button" id="archDefault">Default</button>
+          </div>
+        </form>
+      </details>
+
       <details class="about">
         <summary>How does it learn?</summary>
-        <p>Every car has 5 ray sensors and a small neural network (6 → 6 → 4). Nobody tells it the rules of driving.</p>
+        <p>Every car has 5 ray sensors and a small neural network (6 → 6 → 4); both can be changed under “Sensors and network”. Nobody tells it the rules of driving.</p>
         <p>Each generation, a population of cars drives the same traffic. The one that gets furthest is saved, and the next
           generation is bred from it and the next-best cars: each child mixes the weights of two of them (crossover) and is
           then mutated. The unchanged best brain always drives too, so progress is never lost.</p>

@@ -18,11 +18,12 @@ export function drawNetwork(ctx, network, width, height, { inputLabels = [], out
   const left = pad;
   const right = width - pad;
   const top = pad;
-  const bottom = height - pad;
-
   const layers = [network.levels[0].inputs, ...network.levels.map((l) => l.outputs)];
-  const widest = Math.max(...layers.map((l) => l.length));
-  const radius = Math.max(9, Math.min(17, (right - left) / (widest * 2.6)));
+  // Nodes shrink to fit their layer (e.g. 15 sensor inputs); crowded input labels alternate between two rows.
+  const spacing = (count) => (right - left) / Math.max(1, count - 1);
+  const radiusOf = (count) => Math.max(5, Math.min(17, spacing(count) * 0.38));
+  const crowded = spacing(layers[0].length) < 26;
+  const bottom = height - (crowded ? 40 : pad);
   const layerY = (i) => lerp(bottom, top, i / (layers.length - 1));
   const nodeX = (count, j) => lerp(left, right, count === 1 ? 0.5 : j / (count - 1));
 
@@ -51,6 +52,7 @@ export function drawNetwork(ctx, network, width, height, { inputLabels = [], out
   layers.forEach((values, li) => {
     const y = layerY(li);
     const isOutput = li === layers.length - 1;
+    const radius = radiusOf(values.length);
     values.forEach((value, j) => {
       const x = nodeX(values.length, j);
 
@@ -81,8 +83,8 @@ export function drawNetwork(ctx, network, width, height, { inputLabels = [], out
       }
       if (li === 0 && inputLabels[j]) {
         ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
-        ctx.font = '11px system-ui, sans-serif';
-        ctx.fillText(inputLabels[j], x, y + radius + 11);
+        ctx.font = `${crowded ? 10 : 11}px system-ui, sans-serif`;
+        ctx.fillText(inputLabels[j], x, y + radius + (crowded && j % 2 ? 21 : 10));
       }
     });
   });

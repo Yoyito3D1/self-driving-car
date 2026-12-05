@@ -5,6 +5,7 @@ import { adaptiveMutation, bestIndex, chooseParent, createPopulation, parentPool
 import { CROSSOVER, FITNESS, PARENTS, RANDOM_SHARE } from './config.js';
 import { isHeldOut } from './benchmark.js';
 import { generationStats } from './history.js';
+import { DEFAULT_ARCHITECTURE, brainShape } from './car.js';
 
 /**
  * Runs up to `generations` generations and returns the best brain.
@@ -16,7 +17,8 @@ import { generationStats } from './history.js';
  * A share of every generation is brand-new random brains (`randomShare`), which keeps some variety.
  * Children come from the record holder plus the generation's best other brains, up to `parents`;
  * with `crossover` each child mixes two of them (see createPopulation).
- * `fitness` is 'distance' or 'smooth' (see fitnessPenalties in simulation.js).
+ * `fitness` is 'distance' or 'smooth' (see fitnessPenalties in simulation.js). `architecture` is the cars' sensors
+ * and network (see car.js); a starting `brain` must fit it.
  * With `adaptive`, the mutation rate also grows while the record stops improving (off by default:
  * it gets runs past early stalls, but in tests the resulting brains generalised worse; see issue #3).
  *
@@ -35,6 +37,7 @@ export function train({
   parents = PARENTS,
   crossover = CROSSOVER,
   fitness: fitnessMode = FITNESS,
+  architecture = DEFAULT_ARCHITECTURE,
   seed = 1,
   tracks = 1,
   tracksPerGeneration = 1,
@@ -60,10 +63,10 @@ export function train({
 
     const rate = adaptive ? adaptiveMutation(mutation, parent.stagnation) : mutation;
     const brains = createPopulation({
-      brain: parent.brain, parents: pool, crossover, population, mutation: rate, randomShare, rng,
+      brain: parent.brain, shape: brainShape(architecture), parents: pool, crossover, population, mutation: rate, randomShare, rng,
     });
     const runs = seeds.map((s) => {
-      const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), fitness: fitnessMode, rows });
+      const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), fitness: fitnessMode, architecture, rows });
       while (!sim.step());
       return sim;
     });

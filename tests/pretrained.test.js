@@ -2,16 +2,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseState, brainFitsCurrentNetwork } from '../src/storage.js';
+import { parseState } from '../src/storage.js';
+import { DEFAULT_ARCHITECTURE, brainFits } from '../src/car.js';
 import { benchmark } from '../src/benchmark.js';
 
 const file = new URL('../brains/pretrained.json', import.meta.url);
 const state = parseState(JSON.parse(readFileSync(file, 'utf8')));
 
-test('the pre-trained brain is valid and fits the current network', () => {
+test('the pre-trained brain is valid and fits the default network', () => {
   assert.ok(state?.brain, 'brains/pretrained.json must contain a brain');
+  assert.deepEqual(state.architecture, DEFAULT_ARCHITECTURE, 'the demo uses the default sensors and layers');
   assert.ok(
-    brainFitsCurrentNetwork(state.brain),
+    brainFits(state.brain),
     'the network shape changed: retrain the pre-trained brain (see README, "Pre-trained brain")',
   );
 });

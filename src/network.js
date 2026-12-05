@@ -111,6 +111,10 @@ export class NeuralNetwork {
       level.weights = l.weights.map((row) => row.map(finite));
       return level;
     });
+    network.levels.forEach((level, i) => {
+      const next = network.levels[i + 1];
+      if (next && next.inputs.length !== level.outputs.length) throw new Error('Network levels do not connect');
+    });
     return network;
   }
 }

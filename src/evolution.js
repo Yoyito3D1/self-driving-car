@@ -67,7 +67,7 @@ export function parentPool({ elite = null, brains, fitness, k = 1 }) {
 /**
  * The brains for one generation: an unchanged copy of `brain` first (elitism), then mutated children,
  * and finally a share of completely random newcomers, which keep some variety in the population.
- * With no brain, every one is random.
+ * With no brain, every one is random, with `shape` (default: the parent's shape, or the default network).
  *
  * Each child copies a parent picked at random from `parents` (default: just `brain`). With `crossover`,
  * it takes every weight from one of two random parents instead. Then it is mutated.
@@ -75,6 +75,7 @@ export function parentPool({ elite = null, brains, fitness, k = 1 }) {
  */
 export function createPopulation({
   brain = null,
+  shape = brain ? NeuralNetwork.shape(brain) : BRAIN_SHAPE,
   parents = brain ? [brain] : [],
   crossover = false,
   population = 150,
@@ -92,7 +93,7 @@ export function createPopulation({
     return a === b ? NeuralNetwork.clone(a) : NeuralNetwork.crossover(a, b, rng);
   };
   return Array.from({ length: population }, (_, i) => {
-    if (!brain || i >= population - newcomers) return new NeuralNetwork(BRAIN_SHAPE, rng);
+    if (!brain || i >= population - newcomers) return new NeuralNetwork(shape, rng);
     if (i === 0) return NeuralNetwork.clone(brain);
     return NeuralNetwork.mutate(child(), mutation, rng);
   });

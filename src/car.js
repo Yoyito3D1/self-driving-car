@@ -2,17 +2,67 @@ import { Controls } from './controls.js';
 import { Sensor } from './sensor.js';
 import { NeuralNetwork } from './network.js';
 import { clamp, polysIntersect } from './utils.js';
+import { ARCHITECTURE_LIMITS, HIDDEN_LAYERS, RAY_LENGTH, RAY_SPREAD, SENSOR_RAYS } from './config.js';
 
-export const SENSOR_RAYS = 5;
-/** Inputs: one per ray + current speed. Outputs: forward, left, right, reverse. */
-export const BRAIN_SHAPE = [SENSOR_RAYS + 1, 6, 4];
+/**
+ * The car's sensors and network: { rays, rayLength (px), raySpread (degrees), hidden (neurons per hidden layer) }.
+ * It is saved with the brain, because ray length and spread don't show in the brain's shape.
+ */
+export const DEFAULT_ARCHITECTURE = Object.freeze({
+  rays: SENSOR_RAYS,
+  rayLength: RAY_LENGTH,
+  raySpread: RAY_SPREAD,
+  hidden: Object.freeze([...HIDDEN_LAYERS]),
+});
+
+/** Network layer sizes: one input per ray + current speed, the hidden layers, then 4 outputs (↑ ← → ↓). */
+export const brainShape = ({ rays, hidden }) => [rays + 1, ...hidden, 4];
+
+/** The default network. */
+export const BRAIN_SHAPE = brainShape(DEFAULT_ARCHITECTURE);
+
+/** True if `brain` has the shape `architecture` needs. */
+export function brainFits(brain, architecture = DEFAULT_ARCHITECTURE) {
+  return NeuralNetwork.shape(brain).join() === brainShape(architecture).join();
+}
+
+const within = (value, [min, max]) => Number.isFinite(value) && value >= min && value <= max;
+const wholeWithin = (value, range) => Number.isInteger(value) && within(value, range);
+
+/** A valid architecture (a plain copy) from saved or typed data, or null if anything is off. */
+export function parseArchitecture(data) {
+  if (!data || typeof data !== 'object') return null;
+  const { rays, rayLength, raySpread, hidden } = data;
+  const L = ARCHITECTURE_LIMITS;
+  const ok =
+    wholeWithin(rays, L.rays) &&
+    within(rayLength, L.rayLength) &&
+    within(raySpread, L.raySpread) &&
+    Array.isArray(hidden) &&
+    wholeWithin(hidden.length, L.hiddenLayers) &&
+    hidden.every((n) => wholeWithin(n, L.hiddenSize));
+  return ok ? { rays, rayLength, raySpread, hidden: [...hidden] } : null;
+}
+
+/** Hidden layer sizes typed by a visitor, like "6" or "8, 6"; null if they aren't valid. */
+export function parseHiddenLayers(text) {
+  const parts = String(text).trim().split(/\s*,\s*|\s+/);
+  if (!parts.every((p) => /^\d+$/.test(p))) return null;
+  return parseArchitecture({ ...DEFAULT_ARCHITECTURE, hidden: parts.map(Number) })?.hidden ?? null;
+}
 
 export class Car {
   /**
    * `penalties` = { steering, braking }: px taken off the fitness per steering change and per braking frame
    * (see fitnessPenalties in simulation.js). With none, fitness is the distance travelled.
    */
-  constructor(x, y, width, height, { type = 'ai', maxSpeed = 3, color = '#38bdf8', brain, penalties } = {}) {
+  constructor(
+    x,
+    y,
+    width,
+    height,
+    { type = 'ai', maxSpeed = 3, color = '#38bdf8', brain, penalties, architecture = DEFAULT_ARCHITECTURE } = {},
+  ) {
     this.x = x;
     this.y = y;
     this.width = width;
@@ -38,8 +88,12 @@ export class Car {
     this.outputs = [0, 0, 0, 0];
 
     if (type !== 'dummy') {
-      this.sensor = new Sensor(this, { rayCount: SENSOR_RAYS });
-      this.brain = brain ?? new NeuralNetwork(BRAIN_SHAPE);
+      this.sensor = new Sensor(this, {
+        rayCount: architecture.rays,
+        rayLength: architecture.rayLength,
+        raySpread: (architecture.raySpread * Math.PI) / 180,
+      });
+      this.brain = brain ?? new NeuralNetwork(brainShape(architecture));
     }
     this.controls = new Controls(type);
     this.polygon = this.#createPolygon();

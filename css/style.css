@@ -153,8 +153,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 button.primary { background: var(--accent); color: #04121a; border-color: var(--accent); font-weight: 600; }
 button.danger:hover { border-color: var(--danger); color: var(--danger); }
 
-.about { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; }
-.about summary { cursor: pointer; font-weight: 600; }
+.about, .advanced { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; }
+.about summary, .advanced summary { cursor: pointer; font-weight: 600; }
+.advanced .controls { margin-top: 10px; }
+.advanced input[type="text"] {
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit;
+}
+.advanced input[aria-invalid="true"] { border-color: var(--danger); }
+#archShape.error { color: var(--danger); }
 .about p { color: var(--muted); margin: 8px 0 0; }
 
 /* ---------- touch controls (Drive yourself on touch screens) */
