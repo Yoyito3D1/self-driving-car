@@ -1,0 +1,105 @@
+# Self-Driving Car 🚗🧠
+
+A car that **teaches itself to drive through traffic**, using a small neural network trained with a genetic algorithm.
+Written in **vanilla JavaScript**: no frameworks, no ML libraries, no build step, zero dependencies.
+
+Everything is implemented from scratch: the car physics, ray-cast sensors, segment and polygon collisions, the neural
+network, mutation, and the canvas rendering of both the road and the network.
+
+## Features
+
+- **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
+  (keyboard, while the network panel shows what the AI would do in your place).
+- **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
+- **Reproducible tracks**: traffic comes from a seeded PRNG, so every car in a generation faces exactly the same road
+  and results can be compared fairly.
+- **Elitism**: the best brain always drives unchanged in the next generation, so the record can never go backwards.
+- **Early stopping**: cars that crash, fall far behind or stop gaining on the traffic are taken out, so generations
+  stay short.
+- **Curriculum**: once a track is cleared, the brain can move to a new random track, to check it generalises.
+- **Persistence**: the best brain, generation and track are saved in `localStorage`.
+- **Tunable**: population size, mutation rate and simulation speed (up to 10×).
+- **Unit tests** for the geometry, the network and the traffic generator, using Node's built-in test runner.
+
+## How it works
+
+```
+ 5 ray sensors ─┐
+                ├─► [6 inputs] ─► [6 hidden, tanh] ─► [4 outputs, step] ─► ↑ ← → ↓
+ current speed ─┘
+```
+
+1. **Sensors**: each ray reports how close the nearest obstacle is (road border or another car), from `0` (nothing)
+   to `1` (touching). Hits are found with segment–segment intersection.
+2. **Brain**: a feed-forward network turns the 6 inputs into 4 on/off controls: accelerate, turn left, turn right,
+   brake/reverse.
+3. **Evolution**: each generation, N cars drive the same traffic. Fitness is the distance travelled. The best brain is
+   saved, and the next generation is made of mutated copies of it (every weight is pulled towards a random value by
+   the mutation rate), plus one unmutated copy.
+
+No gradients and no training data: driving behaviour emerges from selection alone.
+
+## Run it locally
+
+ES modules don't load from `file://`, so serve the folder:
+
+```bash
+npm start          # zero-dependency Node server at http://localhost:8080
+# or
+python -m http.server 8080
+```
+
+Run the tests (Node 22+):
+
+```bash
+npm test
+```
+
+### Controls
+
+| Key | Action |
+| --- | --- |
+| Arrows / WASD | Drive (in *Drive yourself* mode) |
+| `P` | Pause / resume |
+| `R` | Restart the current run |
+
+**Tip:** start with population 150 and mutation 0.15 at 5–10× speed. Usually within a few dozen generations a car
+learns to weave through the traffic. If training gets stuck, raise the mutation rate for a few generations.
+
+## Project structure
+
+```
+index.html            Page layout and controls
+css/style.css         Styles (dark theme, responsive)
+src/
+  main.js             Simulation loop, generations, camera, UI wiring
+  car.js              Car physics, collisions, drawing; connects sensor → brain → controls
+  sensor.js           Ray casting and readings
+  network.js          Neural network: feed-forward, mutation, clone, (de)serialisation
+  road.js             Lanes and borders
+  traffic.js          Seeded PRNG and deterministic traffic layout
+  controls.js         Keyboard / dummy / AI controls
+  visualizer.js       Draws the network on a canvas
+  storage.js          Saves and loads the best brain
+  utils.js            lerp, clamp, segment and polygon intersection
+tests/                Unit tests (node:test)
+scripts/serve.js      Tiny static server for local development
+```
+
+## Ideas for next steps
+
+- Crossover between the two best brains instead of mutation only
+- Curved roads and lane changes by other cars
+- Export / import trained brains as JSON
+- Fitness that also rewards smooth driving
+
+## Credits
+
+The idea of a ray-sensor car learning to drive through traffic is inspired by
+Radu Mariescu-Istodor's free "Self-driving car with JavaScript" course.
+This implementation is my own and adds seeded tracks, elitism, early stopping, curriculum tracks, the drive-yourself
+mode and unit tests.
+
+## License
+
+[MIT](LICENSE)

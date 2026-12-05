@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="A car that learns to drive through traffic using a neural network and a genetic algorithm. Vanilla JavaScript, no libraries.">
+  <title>Self-Driving Car · neural network + genetic algorithm in vanilla JS</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mode="train">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Self-Driving Car</h1>
+      <span class="tagline">neural network · genetic algorithm · zero dependencies</span>
+    </div>
+    <nav class="modes" aria-label="Mode">
+      <button type="button" data-mode-button="train" aria-pressed="true">Train</button>
+      <button type="button" data-mode-button="demo" aria-pressed="false">Demo best</button>
+      <button type="button" data-mode-button="drive" aria-pressed="false">Drive yourself</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="road-wrap" aria-label="Road">
+      <canvas id="roadCanvas"></canvas>
+      <div id="banner" class="banner" role="status" hidden></div>
+    </section>
+
+    <aside class="panel">
+      <p id="hint" class="hint"></p>
+
+      <dl class="stats">
+        <div class="train-only"><dt>Generation</dt><dd id="statGen">1</dd></div>
+        <div><dt>Alive</dt><dd id="statAlive">0</dd></div>
+        <div><dt>Distance</dt><dd id="statDist">0 m</dd></div>
+        <div><dt>Overtaken</dt><dd id="statPassed">0</dd></div>
+        <div><dt>Record</dt><dd id="statRecord">0 m</dd></div>
+        <div><dt>Track</dt><dd id="statTrack">#0000</dd></div>
+      </dl>
+
+      <figure class="network">
+        <canvas id="networkCanvas"></canvas>
+        <figcaption>
+          Leader's brain: <span class="pos">positive</span> / <span class="neg">negative</span> weights.
+          Inputs are 5 distance sensors + speed; outputs are ↑ ← → ↓.
+        </figcaption>
+      </figure>
+
+      <div class="controls">
+        <label class="train-only">Population
+          <input id="population" type="number" min="1" max="500" step="10">
+        </label>
+        <label class="train-only">Mutation <output id="mutationValue"></output>
+          <input id="mutation" type="range" min="0" max="0.5" step="0.01">
+        </label>
+        <label class="no-drive">Sim speed <output id="speedValue"></output>
+          <input id="speed" type="range" min="1" max="10" step="1">
+        </label>
+        <label class="check train-only"><input id="autoEvolve" type="checkbox"> Auto-evolve</label>
+        <label class="check train-only"><input id="newTrackOnClear" type="checkbox"> New track after clearing one</label>
+
+        <div class="buttons">
+          <button type="button" id="nextBtn" class="primary train-only">Next generation</button>
+          <button type="button" id="pauseBtn">Pause</button>
+          <button type="button" id="trackBtn">New track</button>
+          <button type="button" id="resetBtn" class="danger">Reset brain</button>
+        </div>
+        <p class="keys">Keys: <kbd>P</kbd> pause · <kbd>R</kbd> restart run</p>
+      </div>
+
+      <details class="about">
+        <summary>How does it learn?</summary>
+        <p>Every car has 5 ray sensors and a small neural network (6 → 6 → 4). Nobody tells it the rules of driving.</p>
+        <p>Each generation, a population of cars drives the same traffic. The one that gets furthest is saved, and the next
+          generation is built from mutated copies of it. The unchanged best brain always drives too, so progress is never lost.</p>
+        <p>Cars that crash, fall far behind or stop gaining on the traffic are taken out early, which keeps each generation short.</p>
+      </details>
+    </aside>
+  </main>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+import { Controls } from './controls.js';
+import { Sensor } from './sensor.js';
+import { NeuralNetwork } from './network.js';
+import { clamp, polysIntersect } from './utils.js';
+
+export const SENSOR_RAYS = 5;
+/** Inputs: one per ray + current speed. Outputs: forward, left, right, reverse. */
+export const BRAIN_SHAPE = [SENSOR_RAYS + 1, 6, 4];
+
+export class Car {
+  constructor(x, y, width, height, { type = 'ai', maxSpeed = 3, color = '#38bdf8', brain } = {}) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+    this.type = type;
+    this.color = color;
+
+    this.speed = 0;
+    this.maxSpeed = maxSpeed;
+    this.acceleration = 0.2;
+    this.friction = 0.05;
+    this.steering = 0.03;
+    this.angle = 0;
+
+    this.startY = y;
+    this.progress = 0; // furthest distance travelled up the road
+    this.damaged = false;
+    this.deathReason = null;
+    this.outputs = [0, 0, 0, 0];
+
+    if (type !== 'dummy') {
+      this.sensor = new Sensor(this, { rayCount: SENSOR_RAYS });
+      this.brain = brain ?? new NeuralNetwork(BRAIN_SHAPE);
+    }
+    this.controls = new Controls(type);
+    this.polygon = this.#createPolygon();
+  }
+
+  get fitness() {
+    return this.progress;
+  }
+
+  update(borders, traffic) {
+    if (this.damaged) return;
+
+    this.#move();
+    this.polygon = this.#createPolygon();
+    this.progress = Math.max(this.progress, this.startY - this.y);
+    if (this.#hasCollided(borders, traffic)) {
+      this.kill('crashed');
+      return;
+    }
+
+    if (this.sensor) {
+      this.sensor.update(borders, traffic);
+      const distances = this.sensor.readings.map((hit) => (hit ? 1 - hit.offset : 0));
+      this.outputs = NeuralNetwork.feedForward([...distances, this.speed / this.maxSpeed], this.brain);
+
+      if (this.type === 'ai') {
+        const [forward, left, right, reverse] = this.outputs;
+        this.controls.forward = forward === 1;
+        this.controls.left = left === 1;
+        this.controls.right = right === 1;
+        this.controls.reverse = reverse === 1;
+      }
+    }
+  }
+
+  kill(reason) {
+    if (this.damaged) return;
+    this.damaged = true;
+    this.deathReason = reason;
+    this.speed = 0;
+  }
+
+  dispose() {
+    this.controls.dispose();
+  }
+
+  #move() {
+    const c = this.controls;
+    if (c.forward) this.speed += this.acceleration;
+    if (c.reverse) this.speed -= this.acceleration;
+
+    if (Math.abs(this.speed) <= this.friction) this.speed = 0;
+    else this.speed -= Math.sign(this.speed) * this.friction;
+    this.speed = clamp(this.speed, -this.maxSpeed / 2, this.maxSpeed);
+
+    // Steering flips when reversing, like a real car.
+    if (this.speed !== 0) {
+      const direction = this.speed > 0 ? 1 : -1;
+      if (c.left) this.angle += this.steering * direction;
+      if (c.right) this.angle -= this.steering * direction;
+    }
+
+    this.x -= Math.sin(this.angle) * this.speed;
+    this.y -= Math.cos(this.angle) * this.speed;
+  }
+
+  #hasCollided(borders, traffic) {
+    for (const border of borders) {
+      if (polysIntersect(this.polygon, border)) return true;
+    }
+    for (const other of traffic) {
+      if (Math.abs(other.y - this.y) > this.height * 2) continue;
+      if (polysIntersect(this.polygon, other.polygon)) return true;
+    }
+    return false;
+  }
+
+  /** The four corners of the (rotated) car, used for collisions. */
+  #createPolygon() {
+    const radius = Math.hypot(this.width, this.height) / 2;
+    const alpha = Math.atan2(this.width, this.height);
+    return [
+      this.angle - alpha,
+      this.angle + alpha,
+      Math.PI + this.angle - alpha,
+      Math.PI + this.angle + alpha,
+    ].map((a) => ({ x: this.x - Math.sin(a) * radius, y: this.y - Math.cos(a) * radius }));
+  }
+
+  draw(ctx, { alpha = 1, drawSensor = false, highlight = false } = {}) {
+    if (drawSensor && this.sensor && !this.damaged) this.sensor.draw(ctx);
+
+    const w = this.width;
+    const h = this.height;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(this.x, this.y);
+    ctx.rotate(-this.angle);
+
+    if (highlight) {
+      ctx.shadowColor = this.color;
+      ctx.shadowBlur = 18;
+    }
+    ctx.fillStyle = this.damaged ? '#64748b' : this.color;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, 6);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Windscreen and rear window.
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(-w / 2 + 4, -h / 2 + 9, w - 8, 10, 3);
+    ctx.roundRect(-w / 2 + 5, h / 2 - 12, w - 10, 6, 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}

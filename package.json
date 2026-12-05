@@ -1,0 +1,15 @@
+{
+  "name": "self-driving-car",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A car that learns to drive through traffic with a neural network and a genetic algorithm. Vanilla JavaScript, no dependencies.",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}
