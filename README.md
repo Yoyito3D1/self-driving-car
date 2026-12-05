@@ -3,6 +3,8 @@
 A car that **teaches itself to drive through traffic**, using a small neural network trained with a genetic algorithm.
 Written in **vanilla JavaScript**: no frameworks, no ML libraries, no build step, zero dependencies.
 
+**▶ [Try the live demo](https://yoyito3d1.github.io/self-driving-car/)**
+
 Everything is implemented from scratch: the car physics, ray-cast sensors, segment and polygon collisions, the neural
 network, mutation, and the canvas rendering of both the road and the network.
 
