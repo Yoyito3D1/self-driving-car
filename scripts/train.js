@@ -5,9 +5,9 @@ import { parseArgs } from 'node:util';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { train } from '../src/trainer.js';
-import { parseState, serializeState } from '../src/storage.js';
+import { parseState, recordFor, serializeState } from '../src/storage.js';
 import { mulberry32 } from '../src/traffic.js';
-import { CROSSOVER, HELD_OUT_SEED_START, PARENTS, PX_PER_METRE, RANDOM_SHARE } from '../src/config.js';
+import { CROSSOVER, FITNESS, HELD_OUT_SEED_START, PARENTS, PX_PER_METRE, RANDOM_SHARE } from '../src/config.js';
 
 const HELP = `Train the self-driving car without a browser.
 
@@ -25,6 +25,11 @@ Usage: npm run train -- [options]
   --crossover, --no-crossover
                       each child mixes the weights of two parents, or not
                       (default ${CROSSOVER ? 'on' : 'off'}; no effect with --parents 1)
+  --fitness <mode>    distance: how far a car gets; smooth: distance minus a
+                      penalty for every steering change and braking frame,
+                      so cars learn to drive without zig-zagging
+                      (default: from --resume, else ${FITNESS}). Smooth scores
+                      are shown in points: metres minus penalties
   --seed <n>          first track seed (default: from --resume, else random)
   --tracks <n>        stop after clearing this many tracks in total (default 1)
   --tracks-per-gen <n>  drive every generation on n tracks (seed, seed + 1, …)
@@ -56,6 +61,7 @@ function readArgs() {
         parents: { type: 'string', default: String(PARENTS) },
         crossover: { type: 'boolean', default: false },
         'no-crossover': { type: 'boolean', default: false },
+        fitness: { type: 'string' },
         seed: { type: 'string' },
         tracks: { type: 'string', default: '1' },
         'tracks-per-gen': { type: 'string', default: '1' },
@@ -80,6 +86,9 @@ function readArgs() {
   };
   const mutation = Number(values.mutation);
   if (!(mutation >= 0 && mutation <= 1)) fail('--mutation must be a number from 0 to 1');
+  if (values.fitness !== undefined && !['distance', 'smooth'].includes(values.fitness)) {
+    fail('--fitness must be distance or smooth');
+  }
   const randomShare = Number(values['random-share']);
   if (!(randomShare >= 0 && randomShare <= 0.5)) fail('--random-share must be a number from 0 to 0.5');
 
@@ -91,6 +100,7 @@ function readArgs() {
     randomShare,
     parents: int('parents', 1, 50),
     crossover: values['no-crossover'] ? false : values.crossover || CROSSOVER,
+    fitness: values.fitness,
     seed: values.seed === undefined ? undefined : int('seed', 0, HELD_OUT_SEED_START - 1),
     tracks: int('tracks', 1, 1000),
     tracksPerGeneration: int('tracks-per-gen', 1, 100),
@@ -114,14 +124,15 @@ function readResume(file) {
 const args = readArgs();
 const resumed = args.resume ? readResume(args.resume) : null;
 const seed = args.seed ?? resumed?.trackSeed ?? Math.floor(Math.random() * 1e9);
-const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
+args.fitness ??= resumed?.fitnessMode ?? FITNESS; // keep scoring a resumed brain the way it was trained
+const metres = (px) => `${Math.round(px / PX_PER_METRE)} ${args.fitness === 'smooth' ? 'pts' : 'm'}`;
 mkdirSync(dirname(args.out), { recursive: true });
 
 console.log(
   `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}` +
     `${args.adaptive ? ' (adaptive)' : ' (fixed)'}, ${Math.round(args.randomShare * 100)}% random newcomers, ` +
     `${args.parents} parent(s)${args.crossover && args.parents > 1 ? ' with crossover' : ''}, ` +
-    `track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
+    `${args.fitness} fitness, track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
     (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
     ` → ${args.out}`,
 );
@@ -138,11 +149,12 @@ try {
   randomShare: args.randomShare,
   parents: args.parents,
   crossover: args.crossover,
+  fitness: args.fitness,
   seed,
   tracks: args.tracks,
   tracksPerGeneration: args.tracksPerGeneration,
   brain: resumed?.brain ?? null,
-  record: resumed && seed === resumed.trackSeed ? resumed.fitness : 0,
+  record: recordFor(resumed, { trackSeed: seed, fitnessMode: args.fitness }),
   startGeneration: resumed ? resumed.generation : 1,
   rng: args.rngSeed === undefined ? Math.random : mulberry32(args.rngSeed),
   onGeneration(report, parent) {
@@ -168,6 +180,7 @@ try {
       serializeState({
         brain: parent.brain,
         fitness: parent.record,
+        fitnessMode: args.fitness,
         generation: report.generation + 1,
         trackSeed: report.trackSeed,
       }),

@@ -17,7 +17,7 @@ These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.t
 1. **Zero runtime dependencies, no build step.** Plain ES modules served as-is. No frameworks, no bundler, no npm packages in `dependencies`.
 2. **The core never touches the browser.** `simulation`, `evolution`, `trainer`, `benchmark`, `config`, `car`, `sensor`, `network`, `road`, `traffic`, `utils` and `history` must not use `document`, `window`, `localStorage` or `requestAnimationFrame`, so they run in Node. Browser code lives only in `main.js` (UI, rendering, timers), `storage.js` and `controls.js`. Drawing methods take a canvas context as an argument.
 3. **Deterministic.** The same track seed gives the same traffic; the same brain on the same seed gives the same fitness. Randomness goes through an injectable `rng` (default `Math.random`); tests use `mulberry32(seed)`. No `Math.random` inside the simulation step.
-4. **Elitism never loses progress.** In training, car 0 drives the parent brain unchanged and is never dropped as a straggler. `chooseParent` only replaces the parent when the new best matches or beats the record.
+4. **Elitism never loses progress.** In training, car 0 drives the parent brain unchanged and is never dropped as a straggler. `chooseParent` only replaces the parent when the new best matches or beats the record, or cleared the track.
 5. **Relative URLs only.** The site is served from the `/self-driving-car/` subpath on GitHub Pages (a test rejects absolute paths in `fetch`, `new URL`, `src` and `href`).
 6. **Saved brains never crash the page.** `localStorage` data and brain files share one format (`serializeState` / `parseState` in `storage.js`) and are validated (`NeuralNetwork.fromJSON`, shape check against `BRAIN_SHAPE`). A new optional field (like `history`) is fine; if old data would load wrongly, bump the storage key.
 7. **Held-out tracks stay held out.** Seeds from `HELD_OUT_SEED_START` (1e9) up belong to the benchmark; the trainer throws if asked to train on one, and the page only picks random seeds below 1e9.
@@ -33,10 +33,10 @@ These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.t
 ## Map
 
 - `src/simulation.js`: one run of the world (traffic, cars, stall and straggler rules, leader, end of run)
-- `src/evolution.js`: the genetic algorithm: `chooseParent` (elitism, stagnation count), `parentPool` (record holder + top K), `createPopulation` (elite, children of the pool with optional crossover, random newcomers), `adaptiveMutation`
+- `src/evolution.js`: the genetic algorithm: `bestIndex` (a car that cleared wins, then fitness), `chooseParent` (elitism, stagnation count), `parentPool` (record holder + top K), `createPopulation` (elite, children of the pool with optional crossover, random newcomers), `adaptiveMutation`
 - `src/trainer.js`: generations back to back for headless training (one or several tracks per generation); `scripts/train.js` is its command line
-- `src/benchmark.js`: held-out seeds and the generalisation score; `scripts/benchmark.js` is its command line
-- `src/car.js`: physics, collisions, sensor → brain → controls, drawing
+- `src/benchmark.js`: held-out seeds and the generalisation score (plus steering and braking per km); `scripts/benchmark.js` is its command line
+- `src/car.js`: physics, collisions, sensor → brain → controls, fitness (distance, or minus steering and braking penalties: `fitnessPenalties` in simulation.js), drawing
 - `src/network.js`: feed-forward network, mutation, crossover, clone, JSON
 - `src/sensor.js`, `src/road.js`, `src/traffic.js` (seeded layout), `src/utils.js` (geometry)
 - `src/main.js`: page, camera, rendering, UI, generations and saving

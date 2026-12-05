@@ -6,20 +6,22 @@ import { parseHistory } from './history.js';
 const KEY = 'self-driving-car:v2';
 
 // Saved state format, shared by localStorage and brain files written by `npm run train`:
-// { brain, fitness, generation, trackSeed, history }
-// `history` feeds the progress chart (see history.js); it is optional, so older saves still load.
+// { brain, fitness, fitnessMode, generation, trackSeed, history }
+// `history` feeds the progress chart (see history.js). `fitnessMode` says how `fitness` (the record) was scored:
+// 'distance' or 'smooth' (issue #12). Both are optional, so older saves still load (as 'distance').
 
-export function serializeState({ brain, fitness, generation, trackSeed, history = [] }) {
-  return JSON.stringify({ brain, fitness, generation, trackSeed, history });
+export function serializeState({ brain, fitness, fitnessMode = 'distance', generation, trackSeed, history = [] }) {
+  return JSON.stringify({ brain, fitness, fitnessMode, generation, trackSeed, history });
 }
 
-/** Turns parsed JSON into { brain, fitness, generation, trackSeed, history }, or null if it is broken. */
+/** Turns parsed JSON into { brain, fitness, fitnessMode, generation, trackSeed, history }, or null if it is broken. */
 export function parseState(data) {
   if (!data || typeof data !== 'object') return null;
   try {
     return {
       brain: data.brain ? NeuralNetwork.fromJSON(data.brain) : null,
       fitness: Number.isFinite(data.fitness) && data.fitness >= 0 ? data.fitness : 0,
+      fitnessMode: data.fitnessMode === 'smooth' ? 'smooth' : 'distance',
       generation: Number.isSafeInteger(data.generation) && data.generation >= 1 ? data.generation : 1,
       trackSeed: Number.isInteger(data.trackSeed) ? data.trackSeed : null,
       history: parseHistory(data.history),
@@ -27,6 +29,14 @@ export function parseState(data) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The record a saved state brings to training on `trackSeed` with `fitnessMode`: its fitness if it was scored
+ * on that track the same way, otherwise 0 (a smooth score and a distance aren't comparable).
+ */
+export function recordFor(state, { trackSeed, fitnessMode }) {
+  return state && state.trackSeed === trackSeed && state.fitnessMode === fitnessMode ? state.fitness : 0;
 }
 
 /** True if `brain` has the shape of the current network (brains saved by an older version may not). */

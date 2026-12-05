@@ -8,7 +8,11 @@ export const SENSOR_RAYS = 5;
 export const BRAIN_SHAPE = [SENSOR_RAYS + 1, 6, 4];
 
 export class Car {
-  constructor(x, y, width, height, { type = 'ai', maxSpeed = 3, color = '#38bdf8', brain } = {}) {
+  /**
+   * `penalties` = { steering, braking }: px taken off the fitness per steering change and per braking frame
+   * (see fitnessPenalties in simulation.js). With none, fitness is the distance travelled.
+   */
+  constructor(x, y, width, height, { type = 'ai', maxSpeed = 3, color = '#38bdf8', brain, penalties } = {}) {
     this.x = x;
     this.y = y;
     this.width = width;
@@ -25,6 +29,10 @@ export class Car {
 
     this.startY = y;
     this.progress = 0; // furthest distance travelled up the road
+    this.steeringChanges = 0; // times the steering went straight → left/right, back, or left ↔ right
+    this.brakingFrames = 0; // frames spent braking or reversing
+    this.steeringNow = 0; // -1 right, 0 straight, 1 left
+    this.penalties = penalties ?? { steering: 0, braking: 0 };
     this.damaged = false;
     this.deathReason = null;
     this.outputs = [0, 0, 0, 0];
@@ -37,13 +45,17 @@ export class Car {
     this.polygon = this.#createPolygon();
   }
 
+  /** Distance, minus the penalties if any. They take at most half of it, so distance stays the main term. */
   get fitness() {
-    return this.progress;
+    const { steering, braking } = this.penalties;
+    const penalty = steering * this.steeringChanges + braking * this.brakingFrames;
+    return this.progress - Math.min(penalty, this.progress / 2);
   }
 
   update(borders, traffic) {
     if (this.damaged) return;
 
+    this.#countSmoothness();
     this.#move();
     this.polygon = this.#createPolygon();
     this.progress = Math.max(this.progress, this.startY - this.y);
@@ -76,6 +88,14 @@ export class Car {
 
   dispose() {
     this.controls.dispose();
+  }
+
+  #countSmoothness() {
+    const c = this.controls;
+    const steering = (c.left ? 1 : 0) - (c.right ? 1 : 0);
+    if (steering !== this.steeringNow) this.steeringChanges++;
+    this.steeringNow = steering;
+    if (c.reverse) this.brakingFrames++;
   }
 
   #move() {

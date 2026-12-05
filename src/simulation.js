@@ -3,11 +3,12 @@
 import { Road } from './road.js';
 import { BRAIN_SHAPE, Car } from './car.js';
 import { NeuralNetwork } from './network.js';
-import { createPopulation } from './evolution.js';
+import { bestIndex, createPopulation } from './evolution.js';
 import { generateTrafficLayout } from './traffic.js';
 import {
   AI_SPEED,
   BEHIND_LIMIT,
+  BRAKING_PENALTY,
   CAR_H,
   CAR_W,
   CLEAR_MARGIN,
@@ -17,12 +18,20 @@ import {
   STALL_FRAMES,
   STALL_GAIN,
   START_Y,
+  STEERING_PENALTY,
   TRAFFIC_COLORS,
   TRAFFIC_ROWS,
   TRAFFIC_SPEED,
 } from './config.js';
 
 export const createRoad = () => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES);
+
+/** What a car's fitness takes off its distance: nothing for 'distance', steering and braking for 'smooth'. */
+export function fitnessPenalties(fitness) {
+  if (fitness === 'distance') return { steering: 0, braking: 0 };
+  if (fitness === 'smooth') return { steering: STEERING_PENALTY, braking: BRAKING_PENALTY };
+  throw new Error(`Unknown fitness "${fitness}": use "distance" or "smooth"`);
+}
 
 /**
  * Modes:
@@ -31,6 +40,8 @@ export const createRoad = () => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES
  *             the exact population, e.g. to drive the same brains on several tracks; `elite` marks car 0.
  *  - 'demo' : one AI car driving `brain`.
  *  - 'drive': one keyboard car (browser only); its brain still runs, to show what the AI would do.
+ *
+ * `fitness` is 'distance' or 'smooth' (distance minus penalties for steering changes and braking).
  */
 export class Simulation {
   constructor({
@@ -44,10 +55,12 @@ export class Simulation {
     randomShare = 0,
     parents,
     crossover = false,
+    fitness = 'distance',
     rows = TRAFFIC_ROWS,
     rng = Math.random,
   } = {}) {
     this.mode = mode;
+    this.penalties = fitnessPenalties(fitness);
     this.road = createRoad();
 
     const layout = generateTrafficLayout({ seed: trackSeed, laneCount: LANES, rows });
@@ -77,7 +90,7 @@ export class Simulation {
   #createCars({ population, mutation, brain, brains, elite, randomShare, parents, crossover, rng }) {
     const x = this.road.getLaneCenter(Math.floor(LANES / 2));
     const make = (type, carBrain, color) =>
-      new Car(x, START_Y, CAR_W, CAR_H, { type, maxSpeed: AI_SPEED, brain: carBrain, color });
+      new Car(x, START_Y, CAR_W, CAR_H, { type, maxSpeed: AI_SPEED, brain: carBrain, color, penalties: this.penalties });
     const copy = () => (brain ? NeuralNetwork.clone(brain) : new NeuralNetwork(BRAIN_SHAPE, rng));
 
     if (this.mode === 'drive') return [make('keys', copy(), '#f472b6')];
@@ -113,8 +126,10 @@ export class Simulation {
     return !car.damaged && car.y < this.lastTraffic.y - CLEAR_MARGIN;
   }
 
+  /** The car that cleared the track, if one did, otherwise the highest fitness (see bestIndex). */
   bestCar() {
-    return this.cars.reduce((a, b) => (b.fitness > a.fitness ? b : a));
+    const cars = this.cars;
+    return cars[bestIndex(cars.map((c) => c.fitness), cars.map((c) => (this.hasCleared(c) ? 1 : 0)))];
   }
 
   aliveCount() {

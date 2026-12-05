@@ -32,9 +32,11 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Persistence**: the best brain, generation and track are saved in `localStorage`.
 - **Export / import**: download the saved brain as a JSON file and load it back, here or in another browser. It is the
   same format `npm run train` writes, so brains trained from the command line can be watched in the page.
-- **Tunable**: population size, mutation rate, number of parents (top K), crossover and simulation speed (up to 10×).
+- **Tunable**: population size, mutation rate, number of parents (top K), crossover, smooth-driving fitness and
+  simulation speed (up to 10×).
 - **Headless training** from the command line, as fast as the CPU allows, on one or several tracks per generation.
-- **Generalisation benchmark** on 50 held-out tracks that training never sees.
+- **Generalisation benchmark** on 50 held-out tracks that training never sees, which also counts how often a brain
+  steers and brakes per km.
 - **Unit tests** for the geometry, the network, the traffic generator, the simulation rules and the trainer, using Node's built-in test runner.
 
 ## How it works
@@ -49,7 +51,8 @@ network, mutation, and the canvas rendering of both the road and the network.
    to `1` (touching). Hits are found with segment–segment intersection.
 2. **Brain**: a feed-forward network turns the 6 inputs into 4 on/off controls: accelerate, turn left, turn right,
    brake/reverse.
-3. **Evolution**: each generation, N cars drive the same traffic. Fitness is the distance travelled. The best brain is
+3. **Evolution**: each generation, N cars drive the same traffic. Fitness is the distance travelled (optionally minus
+   penalties for zig-zagging and braking). The best brain is
    saved, and the next generation is bred from it and the 4 next-best cars: each child takes every weight from one of
    two of these parents (crossover), then is mutated (every weight is pulled towards a random value by the mutation
    rate). One unmutated copy of the best brain always drives too, and 5% brand-new random brains keep some variety.
@@ -108,6 +111,24 @@ training tracks ([#9](https://github.com/Yoyito3D1/self-driving-car/issues/9)):
 More parents *without* crossover did not help, and 10 parents with crossover was worse than 1: the extra parents are
 mostly cars that crashed early. So the default is 5 with crossover; both can be changed in the page and the trainer.
 
+**Zig-zagging.** Fitness is distance, so nothing stops a brain from twitching its steering: the demo brain switches
+steering about 460 times per km, every 2 metres. *Reward smooth driving* (`--fitness smooth`) subtracts 0.2 m for every
+steering change and 0.1 m for every frame of braking, never more than half the distance
+([#12](https://github.com/Yoyito3D1/self-driving-car/issues/12)). Trained from random brains, 32 runs each:
+
+| Fitness | Runs that cleared their track | Steering changes per km | Unseen tracks cleared, brains that drive* |
+| --- | --- | --- | --- |
+| Distance | 16/32 | 401 | 43% |
+| Smooth | 11/32 | 242 | 42% |
+
+* runs whose brain clears at least 20% of the unseen tracks (13 and 9 of them).
+
+Smooth fitness cuts the zig-zag by 40% and the brains that learn to drive generalise just as well, but fewer runs get
+going: penalising every early twitch makes the first steps harder. Fine-tuning the demo brain with it didn't make that
+brain smoother. So it stays an option, off by default. Two traps it fell into on the way: a smoother car that hadn't
+cleared the track could outscore the one that had (now the clearer always wins), and with penalties alone the first random
+generations all scored 0 (now penalties take at most half the distance).
+
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
 brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11)). Two findings:
@@ -150,6 +171,7 @@ npm run train -- --generations 50                     # random start, writes bra
 npm run train -- --generations 50 --resume brains/best.json   # keep going
 npm run train -- --tracks 5 --generations 500         # clear 5 different tracks in a row
 npm run train -- --tracks-per-gen 5                   # rank brains by their average over 5 tracks
+npm run train -- --fitness smooth                     # penalise zig-zagging and braking
 npm run train -- --help                               # all options
 ```
 
@@ -211,10 +233,10 @@ src/
   simulation.js       One run of the world: traffic, cars, stall rules, elitism (no browser code)
   evolution.js        The genetic algorithm: elitism, parents (top K), next generation, adaptive mutation
   trainer.js          Generations back to back, for headless training (one or several tracks per generation)
-  benchmark.js        Scores a brain on 50 held-out tracks
+  benchmark.js        Scores a brain on 50 held-out tracks (clears, distance, steering and braking per km)
   config.js           All tunables
   main.js             Page: rendering, camera, UI, generations, saving
-  car.js              Car physics, collisions, drawing; connects sensor → brain → controls
+  car.js              Car physics, collisions, fitness, drawing; connects sensor → brain → controls
   sensor.js           Ray casting and readings
   network.js          Neural network: feed-forward, mutation, crossover, clone, (de)serialisation
   road.js             Lanes and borders

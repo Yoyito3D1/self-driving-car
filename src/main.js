@@ -16,7 +16,7 @@ import {
   saveState,
   serializeState,
 } from './storage.js';
-import { CROSSOVER, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
+import { CROSSOVER, FITNESS, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
 import { clamp, lerp } from './utils.js';
 
 const INPUT_LABELS = [...Array.from({ length: SENSOR_RAYS }, (_, i) => `s${i + 1}`), 'v'];
@@ -44,12 +44,14 @@ const settings = {
   newcomers: true,
   parents: PARENTS,
   crossover: CROSSOVER,
+  fitness: FITNESS, // set from the saved brain below, so its record keeps its meaning
   speed: 1,
   autoEvolve: true,
   newTrackOnClear: true,
 };
 
 const stored = loadState();
+if (stored) settings.fitness = stored.fitnessMode;
 const app = {
   mode: 'train',
   generation: stored?.generation ?? 1,
@@ -71,6 +73,9 @@ function randomSeed() {
 }
 
 const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
+// Fitness in the unit of the current mode: metres, or points (metres minus penalties) for smooth driving.
+const scoreUnit = () => (settings.fitness === 'smooth' ? 'pts' : 'm');
+const score = (px) => `${Math.round(px / PX_PER_METRE)} ${scoreUnit()}`;
 const trackName = () => `#${String((app.runSeed ?? app.trackSeed) % 10000).padStart(4, '0')}`;
 
 /** The stored brain, if it exists and matches the current network shape. */
@@ -97,7 +102,7 @@ async function fetchPretrained() {
 function useBrain(state) {
   // Its record was set on other tracks (or averaged over several), so it doesn't apply here: start from 0.
   const { brain, generation, history } = state;
-  if (!saveState({ brain, fitness: 0, generation, trackSeed: app.trackSeed, history })) return false;
+  if (!saveState({ brain, fitness: 0, fitnessMode: settings.fitness, generation, trackSeed: app.trackSeed, history })) return false;
   Object.assign(app, { generation, history, record: 0, stagnation: 0, parents: null });
   return true;
 }
@@ -146,7 +151,14 @@ async function importBrain(file) {
 
 /** Saves the brain and progress; false if the browser refused. */
 function persist(brain, fitness) {
-  return saveState({ brain, fitness, generation: app.generation, trackSeed: app.trackSeed, history: app.history });
+  return saveState({
+    brain,
+    fitness,
+    fitnessMode: settings.fitness,
+    generation: app.generation,
+    trackSeed: app.trackSeed,
+    history: app.history,
+  });
 }
 
 // ---------------------------------------------------------------- runs
@@ -163,6 +175,7 @@ function startRun() {
     randomShare: settings.newcomers ? RANDOM_SHARE : 0,
     parents: app.parents?.slice(0, settings.parents), // K may have been lowered since the pool was made
     crossover: settings.crossover,
+    fitness: settings.fitness,
     trackSeed: app.runSeed,
     brain: savedBrain(),
   });
@@ -202,7 +215,10 @@ function evolve(cleared) {
   });
   drawChart();
 
-  const parent = chooseParent({ brain: savedBrain(), record: app.record, stagnation: app.stagnation }, best);
+  const parent = chooseParent(
+    { brain: savedBrain(), record: app.record, stagnation: app.stagnation },
+    { brain: best.brain, fitness: best.fitness, cleared },
+  );
   app.record = parent.record;
   app.stagnation = parent.stagnation;
   persist(parent.brain, parent.record);
@@ -222,7 +238,7 @@ function evolve(cleared) {
     persist(parent.brain, 0);
     return `Generation ${generation} cleared track ${track}! Next: a new track.`;
   }
-  return cleared ? `Generation ${generation} cleared track ${track}!` : `Generation ${generation}: best ${metres(best.fitness)}`;
+  return cleared ? `Generation ${generation} cleared track ${track}!` : `Generation ${generation}: best ${score(best.fitness)}`;
 }
 
 /** The mutation rate the next generation will use (grows while training is stuck, if adaptive). */
@@ -275,19 +291,24 @@ function draw() {
 
 const toMetres = (px) => px / PX_PER_METRE;
 
+function showChartTitle() {
+  $('chartTitle').textContent = settings.fitness === 'smooth' ? 'Score per generation (distance − penalties)' : 'Distance per generation';
+}
+
 function drawChart() {
   const ratio = dpr();
   chartCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
   drawProgressChart(chartCtx, app.history, chartCanvas.width / ratio, chartCanvas.height / ratio, {
     toUnits: toMetres,
+    unit: scoreUnit(),
     hover: app.chartHover,
   });
   const last = app.history.at(-1);
   chartCanvas.setAttribute(
     'aria-label',
     last
-      ? `Distance per generation, ${app.history.length} generations. Generation ${last.generation}: best car ${metres(last.best)}, average ${metres(last.average)}.`
-      : 'Distance per generation: no generations yet.',
+      ? `${$('chartTitle').textContent}, ${app.history.length} generations. Generation ${last.generation}: best car ${score(last.best)}, average ${score(last.average)}.`
+      : `${$('chartTitle').textContent}: no generations yet.`,
   );
 }
 
@@ -305,8 +326,8 @@ function showChartTip(event) {
   const track = `#${String(e.trackSeed % 10000).padStart(4, '0')}`;
   tip.innerHTML =
     `<b>Generation ${e.generation}</b><br>` +
-    `<i style="background:${CHART_COLORS.best}"></i>Best car ${metres(e.best)}<br>` +
-    `<i style="background:${CHART_COLORS.average}"></i>Average ${metres(e.average)}<br>` +
+    `<i style="background:${CHART_COLORS.best}"></i>Best car ${score(e.best)}<br>` +
+    `<i style="background:${CHART_COLORS.average}"></i>Average ${score(e.average)}<br>` +
     (e.cleared ? `<i style="background:${CHART_COLORS.cleared}"></i>Cleared track ${track}` : `Track ${track}`);
   tip.hidden = false;
   const x = event.offsetX;
@@ -342,9 +363,9 @@ function updateStats() {
   const run = app.run;
   setText('statGen', app.mode === 'train' ? String(app.generation) : '—');
   setText('statAlive', `${run.aliveCount()} / ${run.cars.length}`);
-  setText('statDist', metres(run.leader.fitness));
+  setText('statDist', metres(run.leader.progress));
   setText('statPassed', `${run.overtakenCount()} / ${run.traffic.length}`);
-  setText('statRecord', metres(app.record));
+  setText('statRecord', score(app.record));
   setText('statStuck', app.stagnation === 1 ? '1 gen' : `${app.stagnation} gens`);
   setText('statMutation', currentMutation().toFixed(2));
   setText('statTrack', trackName());
@@ -428,6 +449,22 @@ function bindUI() {
   });
   crossover.checked = settings.crossover;
   crossover.addEventListener('change', () => (settings.crossover = crossover.checked));
+
+  const smooth = $('smooth');
+  smooth.checked = settings.fitness === 'smooth';
+  showChartTitle();
+  smooth.addEventListener('change', () => {
+    // Scores from the other fitness don't compare: start the record and the chart again, and rerun this generation.
+    settings.fitness = smooth.checked ? 'smooth' : 'distance';
+    app.record = 0;
+    app.stagnation = 0;
+    app.parents = null;
+    app.history = [];
+    persist(savedBrain(), 0);
+    showChartTitle();
+    drawChart();
+    startRun();
+  });
 
   const newcomers = $('newcomers');
   newcomers.checked = settings.newcomers;

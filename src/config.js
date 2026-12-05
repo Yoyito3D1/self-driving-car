@@ -48,3 +48,13 @@ export const RANDOM_SHARE = 0.05;
  */
 export const PARENTS = 5;
 export const CROSSOVER = true;
+
+/**
+ * Fitness: 'distance' (how far the car got) or 'smooth' (distance minus penalties, issue #12).
+ * Smooth fitness subtracts STEERING_PENALTY px (0.2 m) every time the car starts, stops or switches steering,
+ * and BRAKING_PENALTY px for every frame it brakes or reverses. Penalties take at most half the distance,
+ * so distance stays the main term.
+ */
+export const FITNESS = 'distance';
+export const STEERING_PENALTY = 2;
+export const BRAKING_PENALTY = 1;

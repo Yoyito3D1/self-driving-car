@@ -60,6 +60,7 @@ if (values.verbose) {
   for (const r of score.results) {
     console.log(
       `track ${r.seed}  ${metres(r.distance).padStart(7)}  overtaken ${String(r.overtaken).padStart(2)}/${r.traffic}` +
+        `  steering changes ${String(r.steeringChanges).padStart(4)}  braking ${String(r.brakingFrames).padStart(4)}` +
         (r.cleared ? '  CLEARED' : ''),
     );
   }
@@ -68,6 +69,7 @@ console.log(
   `${values.brain} (generation ${state.generation - 1}) on ${tracks} unseen tracks: ` +
     `cleared ${score.cleared}/${tracks} (${percent(score.clearedRate)}), ` +
     `traffic overtaken ${percent(score.averageOvertaken)} on average, ` +
-    `average distance ${metres(score.averageDistance)} ` +
+    `average distance ${metres(score.averageDistance)}, ` +
+    `${Math.round(score.steeringPerKm)} steering changes and ${Math.round(score.brakingPerKm)} braking frames per km ` +
     `[${((Date.now() - started) / 1000).toFixed(1)}s]`,
 );

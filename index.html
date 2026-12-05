@@ -52,7 +52,7 @@
 
       <figure class="chart train-only">
         <figcaption>
-          <span>Distance per generation</span>
+          <span id="chartTitle">Distance per generation</span>
           <span class="legend">
             <span><i class="key best"></i>Best car</span>
             <span><i class="key average"></i>Average</span>
@@ -90,6 +90,7 @@
         <label class="check train-only" title="Every 15 generations without a new record, mutation × 1.5 (up to 0.5)"><input id="adaptive" type="checkbox"> Raise mutation when stuck</label>
         <label class="check train-only" title="5% of every generation are brand-new random brains"><input id="newcomers" type="checkbox"> Add random newcomers (5%)</label>
         <label class="check train-only" title="Each child takes every weight from one of two random parents (needs 2 or more parents)"><input id="crossover" type="checkbox"> Crossover between parents</label>
+        <label class="check train-only" title="Fitness is distance minus 0.2 m for every steering change and 0.1 m for every frame of braking"><input id="smooth" type="checkbox"> Reward smooth driving</label>
         <label class="check train-only"><input id="newTrackOnClear" type="checkbox"> New track after clearing one</label>
 
         <div class="buttons">
@@ -112,6 +113,8 @@
           generation is bred from it and the next-best cars: each child mixes the weights of two of them (crossover) and is
           then mutated. The unchanged best brain always drives too, so progress is never lost.</p>
         <p>Cars that crash, fall far behind or stop gaining on the traffic are taken out early, which keeps each generation short.</p>
+        <p>Fitness is the distance a car gets. With “Reward smooth driving”, every steering change and every frame of braking
+          costs a little, so cars that zig-zag lose to cars that drive straight.</p>
         <p>A few brand-new random brains join every generation, to keep some variety. Optionally, the mutation rate rises when
           the record stops improving, which helps escape a dead end on the current track.</p>
       </details>

@@ -4,13 +4,15 @@ import { BRAIN_SHAPE } from './car.js';
 import { MUTATION_BOOST, MUTATION_MAX, MUTATION_PATIENCE } from './config.js';
 
 /**
- * Elitism: the next parent is the generation's best car only if it matches or beats the record.
- * `parent` is { brain, record, stagnation }; `best` is anything with { brain, fitness }.
+ * Elitism: the next parent is the generation's best car only if it matches or beats the record, or cleared the
+ * track (with smooth fitness, a car that zig-zagged past the last traffic can score below a smoother one that got
+ * stuck; clearing is still the bigger step).
+ * `parent` is { brain, record, stagnation }; `best` is anything with { brain, fitness, cleared? }.
  * `stagnation` counts generations in a row that didn't beat the record (matching it isn't progress).
  */
 export function chooseParent(parent, best) {
   const stagnation = parent.stagnation ?? 0;
-  if (!parent.brain || best.fitness > parent.record) {
+  if (!parent.brain || best.fitness > parent.record || best.cleared) {
     return { brain: best.brain, record: best.fitness, stagnation: 0 };
   }
   if (best.fitness === parent.record) {
@@ -18,6 +20,19 @@ export function chooseParent(parent, best) {
     return { brain: best.brain, record: parent.record, stagnation: stagnation + 1 };
   }
   return { ...parent, stagnation: stagnation + 1 };
+}
+
+/**
+ * Index of the generation's best brain: the one that cleared the most tracks (`cleared[i]`), then the highest
+ * fitness; the first wins ties, which keeps the elite (car 0). Clearing comes first because a fitness with
+ * penalties can rank a smoother car that didn't clear above the one that did.
+ */
+export function bestIndex(fitness, cleared = fitness.map(() => 0)) {
+  let best = 0;
+  for (let i = 1; i < fitness.length; i++) {
+    if (cleared[i] > cleared[best] || (cleared[i] === cleared[best] && fitness[i] > fitness[best])) best = i;
+  }
+  return best;
 }
 
 /**

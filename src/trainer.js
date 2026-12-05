@@ -1,8 +1,8 @@
 // Training without a browser: runs generations back to back as fast as the CPU allows.
 // Used by `npm run train` (scripts/train.js).
 import { Simulation } from './simulation.js';
-import { adaptiveMutation, chooseParent, createPopulation, parentPool } from './evolution.js';
-import { CROSSOVER, PARENTS, RANDOM_SHARE } from './config.js';
+import { adaptiveMutation, bestIndex, chooseParent, createPopulation, parentPool } from './evolution.js';
+import { CROSSOVER, FITNESS, PARENTS, RANDOM_SHARE } from './config.js';
 import { isHeldOut } from './benchmark.js';
 import { generationStats } from './history.js';
 
@@ -16,6 +16,7 @@ import { generationStats } from './history.js';
  * A share of every generation is brand-new random brains (`randomShare`), which keeps some variety.
  * Children come from the record holder plus the generation's best other brains, up to `parents`;
  * with `crossover` each child mixes two of them (see createPopulation).
+ * `fitness` is 'distance' or 'smooth' (see fitnessPenalties in simulation.js).
  * With `adaptive`, the mutation rate also grows while the record stops improving (off by default:
  * it gets runs past early stalls, but in tests the resulting brains generalised worse; see issue #3).
  *
@@ -33,6 +34,7 @@ export function train({
   randomShare = RANDOM_SHARE,
   parents = PARENTS,
   crossover = CROSSOVER,
+  fitness: fitnessMode = FITNESS,
   seed = 1,
   tracks = 1,
   tracksPerGeneration = 1,
@@ -61,17 +63,19 @@ export function train({
       brain: parent.brain, parents: pool, crossover, population, mutation: rate, randomShare, rng,
     });
     const runs = seeds.map((s) => {
-      const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), rows });
+      const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), fitness: fitnessMode, rows });
       while (!sim.step());
       return sim;
     });
 
-    // Average distance per brain over all tracks; the first best wins ties (keeps the elite stable).
+    // Average fitness per brain over all tracks. The best is the brain that cleared the most tracks, then the
+    // highest fitness; the first wins ties (keeps the elite stable).
     const fitness = brains.map((_, i) => runs.reduce((sum, sim) => sum + sim.cars[i].fitness, 0) / runs.length);
-    const bestIndex = fitness.indexOf(Math.max(...fitness));
-    const best = { brain: brains[bestIndex], fitness: fitness[bestIndex] };
+    const clears = brains.map((_, i) => runs.filter((sim) => sim.hasCleared(sim.cars[i])).length);
+    const top = bestIndex(fitness, clears);
+    const cleared = clears[top] === runs.length;
+    const best = { brain: brains[top], fitness: fitness[top], cleared };
     const { average } = generationStats(fitness);
-    const cleared = runs.every((sim) => sim.hasCleared(sim.cars[bestIndex]));
 
     parent = chooseParent(parent, best);
     pool = parentPool({ elite: parent.brain, brains, fitness, k: parents });
