@@ -1,0 +1,146 @@
+// npm run train -- [options]
+// Trains in Node, without a browser, and writes the best brain to a JSON file
+// in the same format the page saves in localStorage.
+import { parseArgs } from 'node:util';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { train } from '../src/trainer.js';
+import { parseState, serializeState } from '../src/storage.js';
+import { mulberry32 } from '../src/traffic.js';
+import { PX_PER_METRE } from '../src/config.js';
+
+const HELP = `Train the self-driving car without a browser.
+
+Usage: npm run train -- [options]
+
+  --generations <n>   generations to run (default 100)
+  --population <n>    cars per generation (default 150)
+  --mutation <x>      mutation rate, 0 to 1 (default 0.15)
+  --seed <n>          first track seed (default: from --resume, else random)
+  --tracks <n>        stop after clearing this many tracks; each cleared track
+                      moves on to seed + 1 (default 1)
+  --out <file>        where to write the best brain (default brains/best.json)
+  --resume <file>     continue from a brain file written by this command
+  --rng <n>           seed for mutations, to make the whole run reproducible
+  -h, --help          show this help
+
+The brain file is written after every generation, so Ctrl+C keeps progress.`;
+
+function fail(message) {
+  console.error(`Error: ${message}\n\nRun "npm run train -- --help" for usage.`);
+  process.exit(1);
+}
+
+function readArgs() {
+  let values;
+  try {
+    ({ values } = parseArgs({
+      options: {
+        generations: { type: 'string', default: '100' },
+        population: { type: 'string', default: '150' },
+        mutation: { type: 'string', default: '0.15' },
+        seed: { type: 'string' },
+        tracks: { type: 'string', default: '1' },
+        out: { type: 'string', default: 'brains/best.json' },
+        resume: { type: 'string' },
+        rng: { type: 'string' },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    }));
+  } catch (error) {
+    fail(error.message);
+  }
+  if (values.help) {
+    console.log(HELP);
+    process.exit(0);
+  }
+
+  const int = (name, min, max) => {
+    const n = Number(values[name]);
+    if (!Number.isInteger(n) || n < min || n > max) fail(`--${name} must be a whole number from ${min} to ${max}`);
+    return n;
+  };
+  const mutation = Number(values.mutation);
+  if (!(mutation >= 0 && mutation <= 1)) fail('--mutation must be a number from 0 to 1');
+
+  return {
+    generations: int('generations', 1, 100000),
+    population: int('population', 1, 5000),
+    mutation,
+    seed: values.seed === undefined ? undefined : int('seed', 0, 2 ** 32 - 1),
+    tracks: int('tracks', 1, 1000),
+    out: values.out,
+    resume: values.resume,
+    rngSeed: values.rng === undefined ? undefined : int('rng', 0, 2 ** 32 - 1),
+  };
+}
+
+function readResume(file) {
+  let state;
+  try {
+    state = parseState(JSON.parse(readFileSync(file, 'utf8')));
+  } catch (error) {
+    fail(`could not read ${file}: ${error.message}`);
+  }
+  if (!state?.brain) fail(`${file} does not contain a valid brain`);
+  return state;
+}
+
+const args = readArgs();
+const resumed = args.resume ? readResume(args.resume) : null;
+const seed = args.seed ?? resumed?.trackSeed ?? Math.floor(Math.random() * 1e9);
+const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
+mkdirSync(dirname(args.out), { recursive: true });
+
+console.log(
+  `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}, ` +
+    `track seed ${seed}, ${args.tracks} track(s)` +
+    (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
+    ` → ${args.out}`,
+);
+
+const started = Date.now();
+let lap = started;
+const result = train({
+  generations: args.generations,
+  population: args.population,
+  mutation: args.mutation,
+  seed,
+  tracks: args.tracks,
+  brain: resumed?.brain ?? null,
+  record: resumed && seed === resumed.trackSeed ? resumed.fitness : 0,
+  startGeneration: resumed ? resumed.generation : 1,
+  rng: args.rngSeed === undefined ? Math.random : mulberry32(args.rngSeed),
+  onGeneration(report, parent) {
+    const now = Date.now();
+    console.log(
+      [
+        `gen ${String(report.generation).padStart(4)}`,
+        `track ${report.trackSeed}`,
+        `best ${metres(report.best).padStart(7)}`,
+        `record ${metres(report.record).padStart(7)}`,
+        `overtaken ${String(report.overtaken).padStart(2)}/${report.traffic}`,
+        `${((now - lap) / 1000).toFixed(1)}s`,
+        report.cleared ? 'CLEARED' : '',
+      ]
+        .filter(Boolean)
+        .join('  '),
+    );
+    lap = now;
+    writeFileSync(
+      args.out,
+      serializeState({
+        brain: parent.brain,
+        fitness: parent.record,
+        generation: report.generation + 1,
+        trackSeed: report.trackSeed,
+      }),
+    );
+  },
+});
+
+const total = ((Date.now() - started) / 1000).toFixed(1);
+console.log(
+  `Done in ${total}s: ${result.tracksCleared}/${args.tracks} track(s) cleared, ` +
+    `record ${metres(result.record)} on track ${result.trackSeed}. Brain saved to ${args.out}`,
+);

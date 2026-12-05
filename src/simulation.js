@@ -31,11 +31,19 @@ export const createRoad = () => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES
  *  - 'drive': one keyboard car (browser only); its brain still runs, to show what the AI would do.
  */
 export class Simulation {
-  constructor({ mode = 'train', population = 150, mutation = 0.15, trackSeed = 1, brain = null, rng = Math.random } = {}) {
+  constructor({
+    mode = 'train',
+    population = 150,
+    mutation = 0.15,
+    trackSeed = 1,
+    brain = null,
+    rows = TRAFFIC_ROWS,
+    rng = Math.random,
+  } = {}) {
     this.mode = mode;
     this.road = createRoad();
 
-    const layout = generateTrafficLayout({ seed: trackSeed, laneCount: LANES, rows: TRAFFIC_ROWS });
+    const layout = generateTrafficLayout({ seed: trackSeed, laneCount: LANES, rows });
     this.traffic = layout.map(
       ({ lane, y }, i) =>
         new Car(this.road.getLaneCenter(lane), y, CAR_W, CAR_H, {

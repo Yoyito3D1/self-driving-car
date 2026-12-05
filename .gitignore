@@ -5,3 +5,7 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/
+
+# Brains written by npm run train (only the shipped one is committed)
+brains/*
+!brains/pretrained.json

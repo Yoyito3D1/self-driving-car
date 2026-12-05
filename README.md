@@ -21,7 +21,8 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Curriculum**: once a track is cleared, the brain can move to a new random track, to check it generalises.
 - **Persistence**: the best brain, generation and track are saved in `localStorage`.
 - **Tunable**: population size, mutation rate and simulation speed (up to 10×).
-- **Unit tests** for the geometry, the network and the traffic generator, using Node's built-in test runner.
+- **Headless training** from the command line, as fast as the CPU allows.
+- **Unit tests** for the geometry, the network, the traffic generator, the simulation rules and the trainer, using Node's built-in test runner.
 
 ## How it works
 
@@ -51,6 +52,21 @@ npm start          # zero-dependency Node server at http://localhost:8080
 python -m http.server 8080
 ```
 
+### Train from the command line
+
+Training in the browser is capped by the screen's frame rate. In Node it runs as fast as the CPU allows:
+
+```bash
+npm run train -- --generations 50                     # random start, writes brains/best.json
+npm run train -- --generations 50 --resume brains/best.json   # keep going
+npm run train -- --tracks 5 --generations 500         # clear 5 different tracks in a row
+npm run train -- --help                               # all options
+```
+
+Each generation prints one line (best distance, record, cars overtaken, time). The brain file is written after every
+generation in the same format the page saves, so Ctrl+C never loses progress. Add `--rng <n>` for a fully reproducible
+run.
+
 Run the tests (Node 22+):
 
 ```bash
@@ -74,7 +90,10 @@ learns to weave through the traffic. If training gets stuck, raise the mutation 
 index.html            Page layout and controls
 css/style.css         Styles (dark theme, responsive)
 src/
-  main.js             Simulation loop, generations, camera, UI wiring
+  simulation.js       One run of the world: traffic, cars, stall rules, elitism (no browser code)
+  trainer.js          Generations back to back, for headless training
+  config.js           All tunables
+  main.js             Page: rendering, camera, UI, generations, saving
   car.js              Car physics, collisions, drawing; connects sensor → brain → controls
   sensor.js           Ray casting and readings
   network.js          Neural network: feed-forward, mutation, clone, (de)serialisation
@@ -86,6 +105,7 @@ src/
   utils.js            lerp, clamp, segment and polygon intersection
 tests/                Unit tests (node:test)
 scripts/serve.js      Tiny static server for local development
+scripts/train.js      Command-line trainer (npm run train)
 ```
 
 ## Ideas for next steps

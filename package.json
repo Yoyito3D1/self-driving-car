@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/serve.js",
-    "test": "node --test"
+    "test": "node --test",
+    "train": "node scripts/train.js"
   },
   "engines": {
     "node": ">=22"
