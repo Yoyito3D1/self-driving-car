@@ -16,8 +16,8 @@ network, mutation, and the canvas rendering of both the road and the network.
 
 ## Features
 
-- **Drives on the first visit**: the demo opens with a brain pre-trained on many tracks, which clears 78% of
-  tracks it has never seen.
+- **Drives on the first visit**: the demo opens with a pre-trained brain that clears all 50 benchmark tracks it has
+  never seen, with just 3 sensor rays.
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
   (keyboard, or on-screen buttons on phones, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
@@ -154,7 +154,7 @@ brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11
 - Ranking brains by their average over 5 tracks per generation generalised better than using 1 track: 78% of unseen
   tracks cleared against 48%, in the runs that got going.
 - More training is not always better. The 78% brain, trained for 150 more generations, still scored 78% with one random
-  seed but only 50% with another ([#4](https://github.com/Yoyito3D1/self-driving-car/issues/4)). The demo brain was chosen by the benchmark, not by its training record.
+  seed but only 50% with another ([#4](https://github.com/Yoyito3D1/self-driving-car/issues/4)). Demo brains are chosen by the benchmark, not by their training record.
 
 **What I'd take to other projects.**
 
@@ -219,17 +219,19 @@ whichever way they trained (see *The plateau problem* above).
 
 ### Pre-trained brain
 
-The live demo starts from `brains/pretrained.json`. It was trained headless, ranking brains over 5 tracks per generation
-and moving to new tracks each time it cleared a set:
+The live demo starts from `brains/pretrained.json`: a brain with 3 sensor rays and 4 hidden neurons, found while
+comparing networks ([#13](https://github.com/Yoyito3D1/self-driving-car/issues/13)). One command reproduces it exactly,
+in about 4 seconds:
 
 ```bash
-npm run train -- --tracks-per-gen 5 --generations 100 --seed 7834 --rng 2 --random-share 0 --parents 1 --out brains/run1.json
-npm run train -- --tracks-per-gen 5 --tracks 1000 --generations 150 --seed 2000 --rng 22 --parents 1 --resume brains/run1.json --out brains/run2.json
+npm run train -- --generations 100 --seed 7834 --rng 7 --rays 3 --hidden 4 --out brains/pretrained.json
 ```
 
-250 generations × 150 cars in about 12 minutes (it predates random newcomers and multiple parents, hence `--random-share 0` for the first 100 and `--parents 1`). It was the best of 9 candidates on the benchmark: **39 of 50 unseen tracks
-cleared (78%), 89% of traffic overtaken**. A test re-runs that benchmark, so any change to the physics, sensors or traffic
-that breaks the demo brain fails CI. "Load pre-trained" in the page brings it back; "Reset brain" starts from random brains.
+It clears its training track after 18 generations, and then **all 50 unseen benchmark tracks, overtaking all the
+traffic**, with 5 steering changes per km. The brain it replaced (5 rays, 250 generations on many tracks) cleared 39 of
+50 and zig-zagged about 460 times per km. A test re-runs the benchmark, so any change to the physics, sensors or traffic
+that breaks the demo brain fails CI. "Load pre-trained" in the page brings it back, with its 3 rays; "Reset brain" starts
+from random brains with the default 5 rays, which get going far more often.
 
 ### Controls
 

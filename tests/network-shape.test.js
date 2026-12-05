@@ -20,7 +20,7 @@ import { mulberry32 } from '../src/traffic.js';
 
 const WIDE = { rays: 15, rayLength: 200, raySpread: 150, hidden: [8, 6] };
 
-test('the default architecture is the network the demo brain was trained with', () => {
+test('the default architecture: 5 rays over 90°, one hidden layer of 6', () => {
   assert.deepEqual(DEFAULT_ARCHITECTURE, { rays: 5, rayLength: 160, raySpread: 90, hidden: [6] });
   assert.deepEqual(brainShape(DEFAULT_ARCHITECTURE), [6, 6, 4]);
   assert.deepEqual(BRAIN_SHAPE, [6, 6, 4]);

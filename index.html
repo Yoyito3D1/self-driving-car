@@ -131,7 +131,7 @@
 
       <details class="about">
         <summary>How does it learn?</summary>
-        <p>Every car has 5 ray sensors and a small neural network (6 → 6 → 4); both can be changed under “Sensors and network”. Nobody tells it the rules of driving.</p>
+        <p>Every car has a few ray sensors and a small neural network: 5 rays and 6 → 6 → 4 by default, 3 rays and 4 → 4 → 4 for the pre-trained brain. Both can be changed under “Sensors and network”. Nobody tells it the rules of driving.</p>
         <p>Each generation, a population of cars drives the same traffic. The one that gets furthest is saved, and the next
           generation is bred from it and the next-best cars: each child mixes the weights of two of them (crossover) and is
           then mutated. The unchanged best brain always drives too, so progress is never lost.</p>
