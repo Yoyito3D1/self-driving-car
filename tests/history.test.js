@@ -33,6 +33,7 @@ test('addEntry keeps only the most recent generations', () => {
 test('parseHistory keeps valid entries and drops broken ones', () => {
   const good = { generation: 4, best: 120, average: 40, cleared: true, trackSeed: 9 };
   assert.deepEqual(parseHistory([good, null, { generation: 'x' }, { generation: 5, best: NaN, average: 1 }]), [good]);
+  assert.deepEqual(parseHistory([{ ...good, best: -1 }, { ...good, average: Infinity }]), []);
   assert.deepEqual(parseHistory(undefined), []);
   assert.deepEqual(parseHistory('nope'), []);
 });

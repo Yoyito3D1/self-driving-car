@@ -30,6 +30,8 @@ network, mutation, and the canvas rendering of both the road and the network.
   stay short.
 - **Curriculum**: once a track is cleared, the brain can move to a new random track, to check it generalises.
 - **Persistence**: the best brain, generation and track are saved in `localStorage`.
+- **Export / import**: download the saved brain as a JSON file and load it back, here or in another browser. It is the
+  same format `npm run train` writes, so brains trained from the command line can be watched in the page.
 - **Tunable**: population size, mutation rate and simulation speed (up to 10×).
 - **Headless training** from the command line, as fast as the CPU allows, on one or several tracks per generation.
 - **Generalisation benchmark** on 50 held-out tracks that training never sees.

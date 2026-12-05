@@ -42,5 +42,9 @@ test('clone is a deep, independent copy that survives JSON', () => {
 
 test('fromJSON rejects malformed data', () => {
   assert.throws(() => NeuralNetwork.fromJSON(null));
+  assert.throws(() => NeuralNetwork.fromJSON({ levels: [null] }));
+  assert.throws(() => NeuralNetwork.fromJSON({ levels: [{ biases: [0], weights: [['abc']] }] }), 'not a number');
+  assert.throws(() => NeuralNetwork.fromJSON({ levels: [{ biases: [0], weights: [[Infinity]] }] }), 'not finite');
+  assert.throws(() => NeuralNetwork.fromJSON(JSON.parse('{"levels":[{"biases":[1e999],"weights":[[0]]}]}')), 'overflows to Infinity');
   assert.throws(() => NeuralNetwork.fromJSON({ levels: [{ biases: [0, 0], weights: [[1]] }] }));
 });

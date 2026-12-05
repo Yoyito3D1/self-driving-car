@@ -26,7 +26,9 @@ export function parseHistory(data, limit = HISTORY_LIMIT) {
       e &&
       Number.isInteger(e.generation) &&
       Number.isFinite(e.best) &&
+      e.best >= 0 &&
       Number.isFinite(e.average) &&
+      e.average >= 0 &&
       typeof e.cleared === 'boolean' &&
       Number.isInteger(e.trackSeed),
   );

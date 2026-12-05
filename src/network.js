@@ -69,14 +69,19 @@ export class NeuralNetwork {
     return NeuralNetwork.fromJSON(JSON.parse(JSON.stringify(network)));
   }
 
-  /** Rebuilds a network from plain data (e.g. localStorage). Throws on malformed input. */
+  /** Rebuilds a network from plain data (e.g. localStorage or a file). Throws on malformed input. */
   static fromJSON(data) {
+    const finite = (v) => {
+      if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('Invalid weight or bias');
+      return v;
+    };
     if (!data || !Array.isArray(data.levels) || data.levels.length === 0) {
       throw new Error('Invalid network data');
     }
     const network = Object.create(NeuralNetwork.prototype);
     network.levels = data.levels.map((l) => {
       const ok =
+        l &&
         Array.isArray(l.biases) &&
         Array.isArray(l.weights) &&
         l.weights.every((row) => Array.isArray(row) && row.length === l.biases.length);
@@ -84,8 +89,8 @@ export class NeuralNetwork {
       const level = Object.create(Level.prototype);
       level.inputs = new Array(l.weights.length).fill(0);
       level.outputs = new Array(l.biases.length).fill(0);
-      level.biases = l.biases.map(Number);
-      level.weights = l.weights.map((row) => row.map(Number));
+      level.biases = l.biases.map(finite);
+      level.weights = l.weights.map((row) => row.map(finite));
       return level;
     });
     return network;

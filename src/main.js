@@ -6,7 +6,16 @@ import { adaptiveMutation, chooseParent } from './evolution.js';
 import { drawNetwork } from './visualizer.js';
 import { CHART_COLORS, drawProgressChart, entryIndexAt } from './chart.js';
 import { addEntry, generationStats } from './history.js';
-import { brainFitsCurrentNetwork, loadState, needsPretrained, parseState, saveState } from './storage.js';
+import {
+  brainFileName,
+  brainFitsCurrentNetwork,
+  loadState,
+  needsPretrained,
+  parseState,
+  readBrainFile,
+  saveState,
+  serializeState,
+} from './storage.js';
 import { PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
 import { clamp, lerp } from './utils.js';
 
@@ -81,16 +90,60 @@ async function fetchPretrained() {
   }
 }
 
-function usePretrained(state) {
-  app.generation = state.generation;
-  app.record = 0; // its record was on other tracks
-  app.stagnation = 0;
-  app.history = [];
-  persist(state.brain, 0);
+/** Takes over a brain from a file (pre-trained or imported); training continues on the current track. */
+function useBrain(state) {
+  // Its record was set on other tracks (or averaged over several), so it doesn't apply here: start from 0.
+  const { brain, generation, history } = state;
+  if (!saveState({ brain, fitness: 0, generation, trackSeed: app.trackSeed, history })) return false;
+  Object.assign(app, { generation, history, record: 0, stagnation: 0 });
+  return true;
 }
 
+const STORAGE_ERROR = "Couldn't save the brain: this browser's storage is full or turned off";
+const MAX_FILE_BYTES = 5_000_000; // a brain file is a few KB; this only guards against picking the wrong file
+
+/** Downloads the saved brain in the same format `npm run train` writes. */
+function exportBrain() {
+  const saved = loadState();
+  if (!saved?.brain) {
+    showBanner('No trained brain to export yet');
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([serializeState(saved)], { type: 'application/json' }));
+  link.download = brainFileName(saved);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function importBrain(file) {
+  if (file.size > MAX_FILE_BYTES) {
+    showBanner('This file is too big to be a brain file.');
+    return;
+  }
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    showBanner('Could not read this file.');
+    return;
+  }
+  const { state, error } = readBrainFile(text);
+  if (error) {
+    showBanner(error);
+    return;
+  }
+  if (!useBrain(state)) {
+    showBanner(STORAGE_ERROR);
+    return;
+  }
+  setMode('demo');
+  showBanner(`Loaded ${file.name}`);
+}
+
+/** Saves the brain and progress; false if the browser refused. */
 function persist(brain, fitness) {
-  saveState({ brain, fitness, generation: app.generation, trackSeed: app.trackSeed, history: app.history });
+  return saveState({ brain, fitness, generation: app.generation, trackSeed: app.trackSeed, history: app.history });
 }
 
 // ---------------------------------------------------------------- runs
@@ -385,8 +438,21 @@ function bindUI() {
       showBanner('Could not load the pre-trained brain');
       return;
     }
-    usePretrained(pretrained);
+    if (!useBrain(pretrained)) {
+      showBanner(STORAGE_ERROR);
+      return;
+    }
     setMode('demo');
+  });
+  $('exportBtn').addEventListener('click', exportBrain);
+  $('importBtn').addEventListener('click', () => {
+    if (savedBrain() && !confirm('Replace your trained brain with the one from a file?')) return;
+    $('importFile').click();
+  });
+  $('importFile').addEventListener('change', (event) => {
+    const [file] = event.target.files;
+    event.target.value = ''; // so the same file can be chosen again
+    if (file) importBrain(file);
   });
 
   document.addEventListener('keydown', (e) => {
@@ -423,10 +489,8 @@ async function start() {
   let mode = 'train';
   if (needsPretrained(stored)) {
     const pretrained = await fetchPretrained();
-    if (pretrained) {
-      usePretrained(pretrained);
-      mode = 'demo';
-    }
+    // If it can't be saved (storage off), start from random brains rather than show one that isn't there.
+    if (pretrained && useBrain(pretrained)) mode = 'demo';
   }
   setMode(mode);
   requestAnimationFrame(loop);

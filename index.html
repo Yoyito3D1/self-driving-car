@@ -83,6 +83,9 @@
           <button type="button" id="pauseBtn">Pause</button>
           <button type="button" id="trackBtn">New track</button>
           <button type="button" id="pretrainedBtn">Load pre-trained</button>
+          <button type="button" id="exportBtn" title="Download the saved brain as a JSON file">Export brain</button>
+          <button type="button" id="importBtn" title="Load a brain file (exported here or written by npm run train)">Import brain</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
           <button type="button" id="resetBtn" class="danger">Reset brain</button>
         </div>
         <p class="keys">Keys: <kbd>P</kbd> pause · <kbd>R</kbd> restart run</p>

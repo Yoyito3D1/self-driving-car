@@ -19,8 +19,8 @@ export function parseState(data) {
   try {
     return {
       brain: data.brain ? NeuralNetwork.fromJSON(data.brain) : null,
-      fitness: Number(data.fitness) || 0,
-      generation: Number(data.generation) || 1,
+      fitness: Number.isFinite(data.fitness) && data.fitness >= 0 ? data.fitness : 0,
+      generation: Number.isSafeInteger(data.generation) && data.generation >= 1 ? data.generation : 1,
       trackSeed: Number.isInteger(data.trackSeed) ? data.trackSeed : null,
       history: parseHistory(data.history),
     };
@@ -44,6 +44,33 @@ export function needsPretrained(stored) {
   return !stored || (stored.brain !== null && !brainFitsCurrentNetwork(stored.brain));
 }
 
+/** File name for an exported brain, e.g. brain-gen250-track2010.json (generations trained, training track). */
+export function brainFileName({ generation, trackSeed }) {
+  const trained = Math.max(0, (Number(generation) || 1) - 1);
+  return `brain-gen${trained}${Number.isInteger(trackSeed) ? `-track${trackSeed}` : ''}.json`;
+}
+
+/**
+ * Reads a brain file (exported from the page or written by `npm run train`).
+ * Returns { state } if it holds a brain for the current network, otherwise { error } with a message for the visitor.
+ */
+export function readBrainFile(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { error: 'This is not a JSON file.' };
+  }
+  const state = data && typeof data === 'object' && !Array.isArray(data) && 'brain' in data ? parseState(data) : null;
+  if (!state) return { error: 'This is not a brain file: its format is not recognised.' };
+  if (!state.brain) return { error: 'This file has no brain in it.' };
+  if (!brainFitsCurrentNetwork(state.brain)) {
+    const shape = (s) => s.join(' → ');
+    return { error: `This brain has the shape ${shape(NeuralNetwork.shape(state.brain))}; this version needs ${shape(BRAIN_SHAPE)}.` };
+  }
+  return { state };
+}
+
 /** The state saved in this browser, or null. A broken entry is ignored. */
 export function loadState() {
   try {
@@ -54,10 +81,13 @@ export function loadState() {
   }
 }
 
+/** Saves the state; false if the browser refused (storage full or disabled). */
 export function saveState(state) {
   try {
     localStorage.setItem(KEY, serializeState(state));
+    return true;
   } catch {
     // Storage full or disabled (e.g. private mode): training still works, it just won't persist.
+    return false;
   }
 }
