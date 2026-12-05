@@ -14,6 +14,7 @@ test('runs the requested generations and reports each one', () => {
   assert.ok(result.brain, 'returns the best brain');
   for (const r of reports) {
     assert.equal(typeof r.best, 'number');
+    assert.ok(r.average >= 0 && r.average <= r.best, 'the average distance is at most the best');
     assert.ok(r.overtaken >= 0 && r.overtaken <= r.traffic);
   }
 });

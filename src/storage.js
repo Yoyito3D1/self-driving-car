@@ -1,17 +1,19 @@
 import { NeuralNetwork } from './network.js';
 import { BRAIN_SHAPE } from './car.js';
+import { parseHistory } from './history.js';
 
 // v2: a saved state with no brain now means "chose random" (Reset brain); v1 saved that on every first visit.
 const KEY = 'self-driving-car:v2';
 
 // Saved state format, shared by localStorage and brain files written by `npm run train`:
-// { brain, fitness, generation, trackSeed }
+// { brain, fitness, generation, trackSeed, history }
+// `history` feeds the progress chart (see history.js); it is optional, so older saves still load.
 
-export function serializeState({ brain, fitness, generation, trackSeed }) {
-  return JSON.stringify({ brain, fitness, generation, trackSeed });
+export function serializeState({ brain, fitness, generation, trackSeed, history = [] }) {
+  return JSON.stringify({ brain, fitness, generation, trackSeed, history });
 }
 
-/** Turns parsed JSON into { brain, fitness, generation, trackSeed }, or null if it is broken. */
+/** Turns parsed JSON into { brain, fitness, generation, trackSeed, history }, or null if it is broken. */
 export function parseState(data) {
   if (!data || typeof data !== 'object') return null;
   try {
@@ -20,6 +22,7 @@ export function parseState(data) {
       fitness: Number(data.fitness) || 0,
       generation: Number(data.generation) || 1,
       trackSeed: Number.isInteger(data.trackSeed) ? data.trackSeed : null,
+      history: parseHistory(data.history),
     };
   } catch {
     return null;

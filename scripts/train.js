@@ -139,6 +139,7 @@ try {
         `gen ${String(report.generation).padStart(4)}`,
         report.seeds.length > 1 ? `tracks ${report.seeds[0]}–${report.seeds.at(-1)}` : `track ${report.trackSeed}`,
         `best ${metres(report.best).padStart(7)}`,
+        `average ${metres(report.average).padStart(7)}`,
         `record ${metres(report.record).padStart(7)}`,
         `overtaken ${String(report.overtaken).padStart(2)}/${report.traffic}`,
         `mutation ${report.mutation.toFixed(2)}`,

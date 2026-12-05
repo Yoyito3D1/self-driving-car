@@ -4,6 +4,8 @@ import { SENSOR_RAYS } from './car.js';
 import { Simulation } from './simulation.js';
 import { adaptiveMutation, chooseParent } from './evolution.js';
 import { drawNetwork } from './visualizer.js';
+import { CHART_COLORS, drawProgressChart, entryIndexAt } from './chart.js';
+import { addEntry, generationStats } from './history.js';
 import { brainFitsCurrentNetwork, loadState, needsPretrained, parseState, saveState } from './storage.js';
 import { PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
 import { clamp, lerp } from './utils.js';
@@ -23,6 +25,8 @@ const roadCanvas = $('roadCanvas');
 const netCanvas = $('networkCanvas');
 const roadCtx = roadCanvas.getContext('2d');
 const netCtx = netCanvas.getContext('2d');
+const chartCanvas = $('chartCanvas');
+const chartCtx = chartCanvas.getContext('2d');
 
 const settings = {
   population: 150,
@@ -42,6 +46,8 @@ const app = {
   runSeed: null, // the track of the current run
   record: stored?.fitness ?? 0,
   stagnation: 0, // generations in a row without a new record
+  history: stored?.history ?? [], // one entry per training generation, for the chart
+  chartHover: -1, // history index under the mouse
   run: null, // the current Simulation
   camY: 0,
   paused: false,
@@ -79,11 +85,12 @@ function usePretrained(state) {
   app.generation = state.generation;
   app.record = 0; // its record was on other tracks
   app.stagnation = 0;
+  app.history = [];
   persist(state.brain, 0);
 }
 
 function persist(brain, fitness) {
-  saveState({ brain, fitness, generation: app.generation, trackSeed: app.trackSeed });
+  saveState({ brain, fitness, generation: app.generation, trackSeed: app.trackSeed, history: app.history });
 }
 
 // ---------------------------------------------------------------- runs
@@ -127,6 +134,15 @@ function evolve(cleared) {
   const generation = app.generation;
   const track = trackName();
   app.generation += 1;
+  const { average } = generationStats(app.run.cars.map((car) => car.fitness));
+  app.history = addEntry(app.history, {
+    generation,
+    best: Math.round(best.fitness), // whole pixels (0.1 m) keep the saved history small
+    average: Math.round(average),
+    cleared,
+    trackSeed: app.trackSeed,
+  });
+  drawChart();
 
   const parent = chooseParent({ brain: savedBrain(), record: app.record, stagnation: app.stagnation }, best);
   app.record = parent.record;
@@ -191,12 +207,61 @@ function draw() {
   });
 }
 
+const toMetres = (px) => px / PX_PER_METRE;
+
+function drawChart() {
+  const ratio = dpr();
+  chartCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  drawProgressChart(chartCtx, app.history, chartCanvas.width / ratio, chartCanvas.height / ratio, {
+    toUnits: toMetres,
+    hover: app.chartHover,
+  });
+  const last = app.history.at(-1);
+  chartCanvas.setAttribute(
+    'aria-label',
+    last
+      ? `Distance per generation, ${app.history.length} generations. Generation ${last.generation}: best car ${metres(last.best)}, average ${metres(last.average)}.`
+      : 'Distance per generation: no generations yet.',
+  );
+}
+
+function showChartTip(event) {
+  const width = chartCanvas.clientWidth;
+  const index = entryIndexAt(app.history, event.offsetX, width);
+  app.chartHover = index;
+  drawChart();
+  const tip = $('chartTip');
+  if (index < 0) {
+    tip.hidden = true;
+    return;
+  }
+  const e = app.history[index];
+  const track = `#${String(e.trackSeed % 10000).padStart(4, '0')}`;
+  tip.innerHTML =
+    `<b>Generation ${e.generation}</b><br>` +
+    `<i style="background:${CHART_COLORS.best}"></i>Best car ${metres(e.best)}<br>` +
+    `<i style="background:${CHART_COLORS.average}"></i>Average ${metres(e.average)}<br>` +
+    (e.cleared ? `<i style="background:${CHART_COLORS.cleared}"></i>Cleared track ${track}` : `Track ${track}`);
+  tip.hidden = false;
+  const x = event.offsetX;
+  tip.style.left = x + 12 + tip.offsetWidth <= width ? `${x + 12}px` : `${Math.max(0, x - 12 - tip.offsetWidth)}px`;
+}
+
+function hideChartTip() {
+  app.chartHover = -1;
+  $('chartTip').hidden = true;
+  drawChart();
+}
+
 function resize() {
   const ratio = dpr();
   roadCanvas.width = Math.round(ROAD_WIDTH * ratio);
   roadCanvas.height = Math.round(roadCanvas.clientHeight * ratio);
   netCanvas.width = Math.round(netCanvas.clientWidth * ratio);
   netCanvas.height = Math.round(netCanvas.clientHeight * ratio);
+  chartCanvas.width = Math.round(chartCanvas.clientWidth * ratio);
+  chartCanvas.height = Math.round(chartCanvas.clientHeight * ratio);
+  drawChart();
 }
 
 // ---------------------------------------------------------------- UI
@@ -236,6 +301,7 @@ function setMode(mode) {
     b.setAttribute('aria-pressed', String(b.dataset.modeButton === mode));
   });
   $('hint').textContent = HINTS[mode];
+  resize(); // the chart is only visible in Train, so its size is known only now
   startRun();
 }
 
@@ -297,7 +363,9 @@ function bindUI() {
     app.trackSeed = randomSeed();
     app.record = 0;
     app.stagnation = 0;
+    app.history = [];
     persist(savedBrain(), 0);
+    drawChart();
     startRun();
   });
   $('resetBtn').addEventListener('click', () => {
@@ -305,7 +373,9 @@ function bindUI() {
     app.generation = 1;
     app.record = 0;
     app.stagnation = 0;
+    app.history = [];
     persist(null, 0); // saved with no brain, so the next visit keeps random brains too
+    drawChart();
     startRun();
   });
   $('pretrainedBtn').addEventListener('click', async () => {
@@ -325,6 +395,8 @@ function bindUI() {
     if (e.code === 'KeyR') startRun();
   });
 
+  chartCanvas.addEventListener('mousemove', showChartTip);
+  chartCanvas.addEventListener('mouseleave', hideChartTip);
   window.addEventListener('resize', resize);
 }
 

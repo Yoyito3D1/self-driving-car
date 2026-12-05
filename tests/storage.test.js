@@ -16,6 +16,17 @@ test('a saved state round-trips through the storage format', () => {
   assert.deepEqual(state.brain.levels[0].weights, brain.levels[0].weights);
 });
 
+test('the chart history is saved with the brain', () => {
+  const history = [{ generation: 1, best: 300, average: 90, cleared: false, trackSeed: 42 }];
+  const state = parseState(JSON.parse(serializeState({ brain: null, fitness: 0, generation: 2, trackSeed: 42, history })));
+  assert.deepEqual(state.history, history);
+});
+
+test('a state saved before the chart existed has an empty history', () => {
+  const state = parseState(JSON.parse(serializeState({ brain: null, fitness: 0, generation: 1, trackSeed: 5 })));
+  assert.deepEqual(state.history, []);
+});
+
 test('a state without a brain is valid', () => {
   const state = parseState(JSON.parse(serializeState({ brain: null, fitness: 0, generation: 1, trackSeed: 5 })));
   assert.equal(state.brain, null);

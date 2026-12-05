@@ -4,6 +4,7 @@ import { Simulation } from './simulation.js';
 import { adaptiveMutation, chooseParent, createPopulation } from './evolution.js';
 import { RANDOM_SHARE } from './config.js';
 import { isHeldOut } from './benchmark.js';
+import { generationStats } from './history.js';
 
 /**
  * Runs up to `generations` generations and returns the best brain.
@@ -20,7 +21,7 @@ import { isHeldOut } from './benchmark.js';
  * and stops once `tracks` tracks have been cleared in total.
  *
  * `onGeneration(report, parent)` is called after every generation, with
- * report = { generation, trackSeed, seeds, best, record, stagnation, mutation, cleared, overtaken, traffic, frames }.
+ * report = { generation, trackSeed, seeds, best, average, record, stagnation, mutation, cleared, overtaken, traffic, frames }.
  */
 export function train({
   generations = 100,
@@ -62,6 +63,7 @@ export function train({
     const fitness = brains.map((_, i) => runs.reduce((sum, sim) => sum + sim.cars[i].fitness, 0) / runs.length);
     const bestIndex = fitness.indexOf(Math.max(...fitness));
     const best = { brain: brains[bestIndex], fitness: fitness[bestIndex] };
+    const { average } = generationStats(fitness);
     const cleared = runs.every((sim) => sim.hasCleared(sim.cars[bestIndex]));
 
     parent = chooseParent(parent, best);
@@ -71,6 +73,7 @@ export function train({
         trackSeed,
         seeds,
         best: best.fitness,
+        average,
         record: parent.record,
         stagnation: parent.stagnation,
         mutation: rate,

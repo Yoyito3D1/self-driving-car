@@ -16,6 +16,8 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
   (keyboard, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
+- **Progress chart**: best and average distance of every training generation (the last 200), with the generations that
+  cleared the track marked. Hover it for the numbers. It is saved with the brain.
 - **Reproducible tracks**: traffic comes from a seeded PRNG, so every car in a generation faces exactly the same road
   and results can be compared fairly.
 - **Elitism**: the best brain always drives unchanged in the next generation, so the record can never go backwards.
@@ -143,7 +145,9 @@ src/
   traffic.js          Seeded PRNG and deterministic traffic layout
   controls.js         Keyboard / dummy / AI controls
   visualizer.js       Draws the network on a canvas
-  storage.js          Saves and loads the best brain
+  history.js          Best and average distance per generation, for the chart
+  chart.js            Draws the progress chart on a canvas
+  storage.js          Saves and loads the best brain and the chart history
   utils.js            lerp, clamp, segment and polygon intersection
 tests/                Unit tests (node:test)
 scripts/serve.js      Tiny static server for local development

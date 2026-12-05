@@ -92,6 +92,31 @@ body {
 .stats dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
 .stats dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
+/* ---------- progress chart */
+.chart { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
+.chart figcaption {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px;
+  padding: 2px 6px 4px; font-size: 12px; color: var(--muted);
+}
+.chart figcaption > span:first-child { color: var(--text); font-weight: 600; }
+.legend { display: flex; gap: 10px; }
+.legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.key { display: inline-block; }
+.key.best, .key.average { width: 14px; height: 2px; border-radius: 1px; }
+.key.best { background: #338ced; }
+.key.average { background: #e76624; }
+.key.cleared { width: 8px; height: 8px; border-radius: 50%; background: #0aac23; }
+.chart-wrap { position: relative; }
+#chartCanvas { display: block; width: 100%; height: 140px; }
+.chart-tip {
+  position: absolute; top: 4px; pointer-events: none;
+  padding: 6px 8px; border-radius: 6px; white-space: nowrap;
+  background: rgba(11, 18, 32, 0.95); border: 1px solid var(--border);
+  font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums;
+}
+.chart-tip b { font-weight: 600; }
+.chart-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+
 /* ---------- network */
 .network { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
 #networkCanvas { display: block; width: 100%; height: 300px; }

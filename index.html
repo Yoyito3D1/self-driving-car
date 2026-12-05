@@ -40,6 +40,21 @@
         <div><dt>Track</dt><dd id="statTrack">#0000</dd></div>
       </dl>
 
+      <figure class="chart train-only">
+        <figcaption>
+          <span>Distance per generation</span>
+          <span class="legend">
+            <span><i class="key best"></i>Best car</span>
+            <span><i class="key average"></i>Average</span>
+            <span><i class="key cleared"></i>Cleared</span>
+          </span>
+        </figcaption>
+        <div class="chart-wrap">
+          <canvas id="chartCanvas" role="img" aria-label="No generations yet"></canvas>
+          <div id="chartTip" class="chart-tip" hidden></div>
+        </div>
+      </figure>
+
       <figure class="network">
         <canvas id="networkCanvas"></canvas>
         <figcaption>
