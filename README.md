@@ -9,6 +9,8 @@ Written in **vanilla JavaScript**: no frameworks, no ML libraries, no build step
 
 **▶ [Try the live demo](https://yoyito3d1.github.io/self-driving-car/)**
 
+![Train mode at 10× speed: the leading car weaves through traffic for three generations until generation 253 clears the track, while the progress chart adds a green "cleared" point and the network panel shows the leading car's brain](docs/media/training.gif)
+
 Everything is implemented from scratch: the car physics, ray-cast sensors, segment and polygon collisions, the neural
 network, mutation, and the canvas rendering of both the road and the network.
 
@@ -59,7 +61,11 @@ The tutorial gets a car driving. Most of the work here went into making the lear
 **On/off outputs instead of continuous steering.** The network ends in a step function, so its four outputs are exactly
 the four keys a person presses. The same controls object drives the car whether the input comes from the keyboard or
 from the brain, and that is what makes *Drive yourself* possible: you drive, and the network panel shows what the AI
-would press in your place. The cost is a jerky driving style; rewarding smooth driving is a backlog idea ([#12](https://github.com/Yoyito3D1/self-driving-car/issues/12)).
+would press in your place.
+
+![Drive yourself mode: the player's car closes in on a car in its lane, the sensor rays light up, and the network panel suggests accelerating and steering left](docs/media/drive-yourself.png)
+
+The cost of on/off outputs is a jerky driving style; rewarding smooth driving is a backlog idea ([#12](https://github.com/Yoyito3D1/self-driving-car/issues/12)).
 
 **Seeded tracks.** Traffic comes from a seeded PRNG, and every random choice in the simulation goes through an injectable `rng`. Three
 things depend on it: every car in a generation faces exactly the same road, so fitness compares brains rather than luck;
