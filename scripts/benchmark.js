@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { benchmark } from '../src/benchmark.js';
 import { parseState } from '../src/storage.js';
 import { brainFits } from '../src/car.js';
-import { BENCHMARK_TRACKS, PX_PER_METRE } from '../src/config.js';
+import { BENCHMARK_TRACKS, PX_PER_METRE, TRAFFIC_MODES } from '../src/config.js';
 
 const HELP = `Score a trained brain on ${BENCHMARK_TRACKS} fixed tracks that training never uses.
 
@@ -13,6 +13,8 @@ Usage: npm run benchmark -- [options]
 
   --brain <file>   brain file written by npm run train (default brains/best.json)
   --tracks <n>     number of benchmark tracks (default ${BENCHMARK_TRACKS})
+  --traffic <mode> calm, normal or chaotic (default: the traffic the brain was
+                   trained in, from its file)
   --verbose        one line per track
   -h, --help       show this help
 
@@ -29,6 +31,7 @@ try {
     options: {
       brain: { type: 'string', default: 'brains/best.json' },
       tracks: { type: 'string', default: String(BENCHMARK_TRACKS) },
+      traffic: { type: 'string' },
       verbose: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -43,6 +46,9 @@ if (values.help) {
 
 const tracks = Number(values.tracks);
 if (!Number.isInteger(tracks) || tracks < 1 || tracks > 1000) fail('--tracks must be a whole number from 1 to 1000');
+if (values.traffic !== undefined && !Object.hasOwn(TRAFFIC_MODES, values.traffic)) {
+  fail(`--traffic must be ${Object.keys(TRAFFIC_MODES).join(', ')}`);
+}
 
 let state;
 try {
@@ -56,7 +62,8 @@ if (!brainFits(state.brain, state.architecture)) fail(`${values.brain}: the brai
 const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
 const percent = (x) => `${Math.round(x * 100)}%`;
 const started = Date.now();
-const score = benchmark(state.brain, { tracks, architecture: state.architecture });
+const traffic = values.traffic ?? state.traffic;
+const score = benchmark(state.brain, { tracks, architecture: state.architecture, traffic });
 
 if (values.verbose) {
   for (const r of score.results) {
@@ -68,7 +75,7 @@ if (values.verbose) {
   }
 }
 console.log(
-  `${values.brain} (generation ${state.generation - 1}) on ${tracks} unseen tracks: ` +
+  `${values.brain} (generation ${state.generation - 1}) on ${tracks} unseen tracks in ${traffic} traffic: ` +
     `cleared ${score.cleared}/${tracks} (${percent(score.clearedRate)}), ` +
     `traffic overtaken ${percent(score.averageOvertaken)} on average, ` +
     `average distance ${metres(score.averageDistance)}, ` +

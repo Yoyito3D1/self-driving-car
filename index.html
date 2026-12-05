@@ -83,6 +83,13 @@
         <label class="no-drive">Sim speed <output id="speedValue"></output>
           <input id="speed" type="range" min="1" max="10" step="1">
         </label>
+        <label title="Calm: one speed, never changing lanes. Normal and chaotic: varied speeds and lane changes">Traffic
+          <select id="traffic">
+            <option value="calm">Calm</option>
+            <option value="normal">Normal</option>
+            <option value="chaotic">Chaotic</option>
+          </select>
+        </label>
         <label class="train-only" title="Children come from the record holder plus the generation's best other cars, this many in all">Parents (top K)
           <input id="parents" type="number" min="1" max="20" step="1">
         </label>
@@ -136,6 +143,9 @@
           generation is bred from it and the next-best cars: each child mixes the weights of two of them (crossover) and is
           then mutated. The unchanged best brain always drives too, so progress is never lost.</p>
         <p>Cars that crash, fall far behind or stop gaining on the traffic are taken out early, which keeps each generation short.</p>
+        <p>Calm traffic drives at one speed and never changes lanes: a fixed maze sliding down the road. Normal and chaotic
+          traffic drive at different speeds and change lanes, without ever hitting each other, but they don't look out for
+          you. The pre-trained brain learned in calm traffic.</p>
         <p>Fitness is the distance a car gets. With “Reward smooth driving”, every steering change and every frame of braking
           costs a little, so cars that zig-zag lose to cars that drive straight.</p>
         <p>A few brand-new random brains join every generation, to keep some variety. Optionally, the mutation rate rises when

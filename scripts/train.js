@@ -8,7 +8,7 @@ import { train } from '../src/trainer.js';
 import { parseState, recordFor, serializeState } from '../src/storage.js';
 import { DEFAULT_ARCHITECTURE, brainFits, brainShape, parseArchitecture, parseHiddenLayers } from '../src/car.js';
 import { mulberry32 } from '../src/traffic.js';
-import { CROSSOVER, FITNESS, HELD_OUT_SEED_START, PARENTS, PX_PER_METRE, RANDOM_SHARE } from '../src/config.js';
+import { CROSSOVER, FITNESS, HELD_OUT_SEED_START, PARENTS, PX_PER_METRE, RANDOM_SHARE, TRAFFIC, TRAFFIC_MODES } from '../src/config.js';
 
 const HELP = `Train the self-driving car without a browser.
 
@@ -31,6 +31,9 @@ Usage: npm run train -- [options]
                       so cars learn to drive without zig-zagging
                       (default: from --resume, else ${FITNESS}). Smooth scores
                       are shown in points: metres minus penalties
+  --traffic <mode>    calm: traffic at one speed, never changing lanes; normal or
+                      chaotic: varied speeds and lane changes, more of both in
+                      chaotic (default: from --resume, else ${TRAFFIC})
   --rays <n>          sensor rays, 3 to 15 (default ${DEFAULT_ARCHITECTURE.rays})
   --ray-length <px>   how far the rays reach, 60 to 400 (default ${DEFAULT_ARCHITECTURE.rayLength})
   --spread <degrees>  angle the rays fan out over, 10 to 270 (default ${DEFAULT_ARCHITECTURE.raySpread})
@@ -69,6 +72,7 @@ function readArgs() {
         crossover: { type: 'boolean', default: false },
         'no-crossover': { type: 'boolean', default: false },
         fitness: { type: 'string' },
+        traffic: { type: 'string' },
         rays: { type: 'string' },
         'ray-length': { type: 'string' },
         spread: { type: 'string' },
@@ -100,6 +104,9 @@ function readArgs() {
   if (values.fitness !== undefined && !['distance', 'smooth'].includes(values.fitness)) {
     fail('--fitness must be distance or smooth');
   }
+  if (values.traffic !== undefined && !Object.hasOwn(TRAFFIC_MODES, values.traffic)) {
+    fail(`--traffic must be ${Object.keys(TRAFFIC_MODES).join(', ')}`);
+  }
   const randomShare = Number(values['random-share']);
   if (!(randomShare >= 0 && randomShare <= 0.5)) fail('--random-share must be a number from 0 to 0.5');
 
@@ -129,6 +136,7 @@ function readArgs() {
     parents: int('parents', 1, 50),
     crossover: values['no-crossover'] ? false : values.crossover || CROSSOVER,
     fitness: values.fitness,
+    traffic: values.traffic,
     seed: values.seed === undefined ? undefined : int('seed', 0, HELD_OUT_SEED_START - 1),
     tracks: int('tracks', 1, 1000),
     tracksPerGeneration: int('tracks-per-gen', 1, 100),
@@ -154,6 +162,7 @@ const args = readArgs();
 const resumed = args.resume ? readResume(args.resume) : null;
 const seed = args.seed ?? resumed?.trackSeed ?? Math.floor(Math.random() * 1e9);
 args.fitness ??= resumed?.fitnessMode ?? FITNESS; // keep scoring a resumed brain the way it was trained
+args.traffic ??= resumed?.traffic ?? TRAFFIC; // and in the same traffic
 if (resumed) args.architecture = resumed.architecture;
 const metres = (px) => `${Math.round(px / PX_PER_METRE)} ${args.fitness === 'smooth' ? 'pts' : 'm'}`;
 mkdirSync(dirname(args.out), { recursive: true });
@@ -162,7 +171,7 @@ console.log(
   `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}` +
     `${args.adaptive ? ' (adaptive)' : ' (fixed)'}, ${Math.round(args.randomShare * 100)}% random newcomers, ` +
     `${args.parents} parent(s)${args.crossover && args.parents > 1 ? ' with crossover' : ''}, ` +
-    `${args.fitness} fitness, network ${brainShape(args.architecture).join('→')}, ${args.architecture.rays} rays ` +
+    `${args.fitness} fitness, ${args.traffic} traffic, network ${brainShape(args.architecture).join('→')}, ${args.architecture.rays} rays ` +
     `${args.architecture.rayLength} px over ${args.architecture.raySpread}°, track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
     (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
     ` → ${args.out}`,
@@ -182,11 +191,12 @@ try {
   crossover: args.crossover,
   fitness: args.fitness,
   architecture: args.architecture,
+  traffic: args.traffic,
   seed,
   tracks: args.tracks,
   tracksPerGeneration: args.tracksPerGeneration,
   brain: resumed?.brain ?? null,
-  record: recordFor(resumed, { trackSeed: seed, fitnessMode: args.fitness }),
+  record: recordFor(resumed, { trackSeed: seed, fitnessMode: args.fitness, traffic: args.traffic }),
   startGeneration: resumed ? resumed.generation : 1,
   rng: args.rngSeed === undefined ? Math.random : mulberry32(args.rngSeed),
   onGeneration(report, parent) {
@@ -213,6 +223,7 @@ try {
         brain: parent.brain,
         fitness: parent.record,
         fitnessMode: args.fitness,
+        traffic: args.traffic,
         architecture: args.architecture,
         generation: report.generation + 1,
         trackSeed: report.trackSeed,

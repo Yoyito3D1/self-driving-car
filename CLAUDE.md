@@ -38,7 +38,8 @@ These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.t
 - `src/benchmark.js`: held-out seeds and the generalisation score (plus steering and braking per km); `scripts/benchmark.js` is its command line
 - `src/car.js`: physics, collisions, sensor → brain → controls, fitness (distance, or minus steering and braking penalties: `fitnessPenalties` in simulation.js), drawing; also the architecture (`DEFAULT_ARCHITECTURE`, `brainShape`, `brainFits`, `parseArchitecture`): rays, ray length, spread and hidden layers, defaults and limits in config.js
 - `src/network.js`: feed-forward network, mutation, crossover, clone, JSON
-- `src/sensor.js`, `src/road.js`, `src/traffic.js` (seeded layout), `src/utils.js` (geometry)
+- `src/traffic.js`: seeded layout, and `Traffic`: how traffic drives in each mode (calm, normal, chaotic: speeds, lane changes, keeping its distance, never walling off the road), and how far it has gone on average (the stall rule's reference)
+- `src/sensor.js`, `src/road.js`, `src/utils.js` (geometry)
 - `src/main.js`: page, camera, rendering, UI, generations and saving
 - `src/history.js`: per-generation best/average for the progress chart; `src/chart.js`: draws it
 - `src/visualizer.js`: draws the network (any number of layers; crowded inputs get two rows of labels); `src/storage.js`: saved-state format and `localStorage`; `src/controls.js`: keyboard

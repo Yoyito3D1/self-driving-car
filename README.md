@@ -27,6 +27,8 @@ network, mutation, and the canvas rendering of both the road and the network.
   cleared the track marked. Hover it for the numbers. It is saved with the brain.
 - **Reproducible tracks**: traffic comes from a seeded PRNG, so every car in a generation faces exactly the same road
   and results can be compared fairly.
+- **Moving traffic**: calm (one speed, no lane changes), normal or chaotic (varied speeds and lane changes). Traffic
+  never hits itself and never walls off the road, and the same seed always gives the same traffic.
 - **Elitism**: the best brain always drives unchanged in the next generation, so the record can never go backwards.
 - **Early stopping**: cars that crash, fall far behind or stop gaining on the traffic are taken out, so generations
   stay short.
@@ -147,6 +149,30 @@ cost without helping on average. The surprise is the other end: one 3-ray brain 
 generations, clears all 50 unseen tracks and steers 5 times per km instead of 460. Small networks rarely get going, but
 when they do they generalise well: fewer weights leave less to overfit.
 
+**Moving traffic.** In calm traffic every car drives at one speed and never changes lanes: the road is a fixed maze
+sliding down. *Normal* and *chaotic* traffic ([#14](https://github.com/Yoyito3D1/self-driving-car/issues/14)) give each
+car its own speed (2 ± 0.3 or ± 0.6 px/frame) and make it change lanes now and then. Three rules keep it sane: a car
+slows to the speed of the one ahead, changes lanes only into a clear lane, and never pulls up alongside cars that fill
+the other lanes, so the road is never walled off. A test drives 16 tracks for 8,000 frames and checks no two traffic
+cars ever touch. Speeds and lane changes come from a second random stream of the track seed, so every mode starts from
+the same layout and calm is bit-for-bit the original. One trap: cars held up behind slower ones make moving traffic
+about 5–12% slower than its nominal speed, so the stall rule now measures cars against how far traffic has really gone
+on average, not against the nominal speed.
+
+Moving traffic is much harder to learn:
+
+| Trained in | Runs that cleared their track (100 generations) | Unseen tracks cleared, in the same traffic |
+| --- | --- | --- |
+| Calm | 4/12 | 8% (best 36%) |
+| Normal | 0/12 | 0.2% (best 2%) |
+| Chaotic | 0/12 | 0% |
+
+A bigger network (9 rays), gentler traffic, only speeds or only lane changes each cleared 1 to 3 training tracks of 8,
+and ranking brains over 5 tracks per generation (what made calm brains generalise) cleared none. On average they handled
+at most 1% of unseen tracks (the best single brain: 8%). The 3-ray demo brain clears 50 of 50 in calm traffic and 1 of 50 in normal or chaotic.
+The likely reason: the network sees one frame of distances, so it can't tell how fast anything is moving. Calm stays
+the default, and the demo brain stays a calm-traffic brain.
+
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
 brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11)). Two findings:
@@ -191,6 +217,7 @@ npm run train -- --tracks 5 --generations 500         # clear 5 different tracks
 npm run train -- --tracks-per-gen 5                   # rank brains by their average over 5 tracks
 npm run train -- --fitness smooth                     # penalise zig-zagging and braking
 npm run train -- --rays 9 --spread 120 --hidden 8     # another sensor fan and network
+npm run train -- --traffic chaotic                    # varied speeds and lane changes
 npm run train -- --help                               # all options
 ```
 
@@ -261,7 +288,7 @@ src/
   sensor.js           Ray casting and readings (count, length and spread from the architecture)
   network.js          Neural network: feed-forward, mutation, crossover, clone, (de)serialisation
   road.js             Lanes and borders
-  traffic.js          Seeded PRNG and deterministic traffic layout
+  traffic.js          Seeded PRNG, traffic layout, and how traffic drives (speeds, lane changes)
   controls.js         Keyboard / dummy / AI controls
   visualizer.js       Draws the network on a canvas, whatever its size
   history.js          Best and average distance per generation, for the chart
@@ -276,7 +303,7 @@ scripts/benchmark.js  Generalisation benchmark (npm run benchmark)
 
 ## Roadmap
 
-What's planned next (smoother driving, curved roads, lane-changing traffic and more) is tracked in the
+What's planned next (curved roads, more cars and more) is tracked in the
 [roadmap issue](https://github.com/Yoyito3D1/self-driving-car/issues/17).
 
 ## Credits

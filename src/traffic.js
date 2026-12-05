@@ -1,3 +1,18 @@
+import { Car } from './car.js';
+import { clamp } from './utils.js';
+import {
+  CAR_H,
+  CAR_W,
+  LANE_CHANGE_WINDOW,
+  TRAFFIC,
+  WALL_GAP,
+  TRAFFIC_COLORS,
+  TRAFFIC_MODES,
+  TRAFFIC_ROWS,
+  TRAFFIC_SAFE_GAP,
+  TRAFFIC_SPEED,
+} from './config.js';
+
 /** Small, fast seeded PRNG so every generation faces exactly the same traffic. */
 export function mulberry32(seed) {
   let s = seed >>> 0;
@@ -57,4 +72,151 @@ export function generateTrafficLayout({
     y -= minGap + rng() * (maxGap - minGap);
   }
   return cars;
+}
+
+/** The settings of a traffic mode (see TRAFFIC_MODES in config.js); throws on an unknown one. */
+export function trafficMode(name) {
+  if (!Object.hasOwn(TRAFFIC_MODES, name)) {
+    throw new Error(`Unknown traffic "${name}": use ${Object.keys(TRAFFIC_MODES).join(', ')}`);
+  }
+  return TRAFFIC_MODES[name];
+}
+
+const STEER_GAIN = 0.03; // radians per px off the target lane centre
+const MAX_STEER = 0.25; // radians: a lane change takes about 3 seconds
+const RETRY_FRAMES = 30; // a car that couldn't change lanes tries again this much later
+const TOO_CLOSE_SLOWDOWN = 0.3; // px/frame below the car ahead, to open the gap again
+
+const sharesLane = (a, b) =>
+  a.lane === b.lane || a.lane === b.targetLane || a.targetLane === b.lane || a.targetLane === b.targetLane;
+
+/**
+ * The traffic cars of one track and how they drive. Every mode starts from the same layout (generateTrafficLayout);
+ * speeds and lane changes come from a second random stream of the same seed, so the same seed always gives the
+ * same traffic. Traffic ignores the AI cars (they share it, so it can't react to one of them): it only avoids itself.
+ * `layout` ([{ lane, y }]) replaces the generated one, for tests.
+ */
+export class Traffic {
+  constructor({ road, seed, mode = TRAFFIC, rows = TRAFFIC_ROWS, layout }) {
+    const { speedSpread, laneChangeEvery } = trafficMode(mode);
+    layout ??= generateTrafficLayout({ seed, laneCount: road.laneCount, rows });
+    this.road = road;
+    this.laneChangeEvery = laneChangeEvery;
+    this.moving = speedSpread > 0 || Boolean(laneChangeEvery); // calm traffic needs no decisions
+    this.frame = 0;
+    this.rng = mulberry32(seed ^ 0x5bd1e995); // calm draws nothing from it
+
+    this.cars = layout.map(({ lane, y }, i) => {
+      const cruise = speedSpread > 0 ? TRAFFIC_SPEED + (this.rng() * 2 - 1) * speedSpread : TRAFFIC_SPEED;
+      const car = new Car(road.getLaneCenter(lane), y, CAR_W, CAR_H, {
+        type: 'dummy',
+        maxSpeed: cruise,
+        color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
+      });
+      return Object.assign(car, { lane, targetLane: lane, cruise, nextChange: this.#nextChange() });
+    });
+  }
+
+  /**
+   * Px travelled by traffic on average; the stall rule measures the AI cars against it. Cars held up behind slower
+   * ones make moving traffic slower than TRAFFIC_SPEED. Calm traffic all moves together: the front car's travel.
+   */
+  get travel() {
+    if (!this.moving) {
+      const front = this.front();
+      return front.startY - front.y;
+    }
+    return this.cars.reduce((sum, car) => sum + (car.startY - car.y), 0) / this.cars.length;
+  }
+
+  /** The traffic car furthest up the road. */
+  front() {
+    return this.cars.reduce((a, b) => (b.y < a.y ? b : a));
+  }
+
+  step() {
+    this.frame++;
+    if (this.moving) for (const car of this.cars) this.#drive(car);
+    for (const car of this.cars) car.update(this.road.borders, []);
+  }
+
+  #nextChange() {
+    if (!this.laneChangeEvery) return Infinity;
+    const [min, max] = this.laneChangeEvery;
+    return this.frame + min + this.rng() * (max - min);
+  }
+
+  #drive(car) {
+    // Keep a safe distance: no faster than the car ahead once close, a little slower if too close.
+    let limit = car.cruise;
+    const ahead = this.#carAhead(car);
+    if (ahead) {
+      const gap = car.y - ahead.y - CAR_H;
+      if (gap < TRAFFIC_SAFE_GAP) limit = Math.min(limit, ahead.speed - (gap < TRAFFIC_SAFE_GAP / 2 ? TOO_CLOSE_SLOWDOWN : 0));
+    }
+    // Never close the road: if the cars just ahead fill every other lane, keep their pace a safe gap before
+    // WALL_GAP, and drop back if already closer.
+    const wall = this.#wallAhead(car, WALL_GAP + TRAFFIC_SAFE_GAP);
+    if (wall) {
+      const tooClose = wall.some((other) => car.y - other.y < WALL_GAP);
+      limit = Math.min(limit, Math.min(...wall.map((other) => other.speed)) - (tooClose ? TOO_CLOSE_SLOWDOWN : 0));
+    }
+    car.maxSpeed = Math.max(0, limit);
+
+    if (car.lane === car.targetLane && this.frame >= car.nextChange) this.#changeLane(car);
+
+    // Steer smoothly towards the centre of the target lane.
+    const dx = this.road.getLaneCenter(car.targetLane) - car.x;
+    if (Math.abs(dx) < 0.5) {
+      car.x += dx;
+      car.angle = 0;
+      car.lane = car.targetLane;
+    } else {
+      car.angle = clamp(-dx * STEER_GAIN, -MAX_STEER, MAX_STEER);
+    }
+  }
+
+  /**
+   * The nearest traffic car ahead in the same lane. A car changing lanes is in both lanes from the moment it
+   * decides, so the cars behind it in either lane keep their distance (by x alone they would see it too late).
+   */
+  #carAhead(car) {
+    let nearest = null;
+    for (const other of this.cars) {
+      if (other === car || other.y >= car.y || !sharesLane(car, other)) continue;
+      if (!nearest || other.y > nearest.y) nearest = other;
+    }
+    return nearest;
+  }
+
+  /** The cars up to `distance` ahead, if together with `car` they fill every lane; otherwise null. */
+  #wallAhead(car, distance) {
+    const near = this.cars.filter((other) => other !== car && other.y < car.y && car.y - other.y < distance);
+    const lanes = new Set([car.lane, car.targetLane]);
+    for (const other of near) lanes.add(other.lane).add(other.targetLane);
+    return lanes.size === this.road.laneCount ? near : null;
+  }
+
+  /**
+   * Moves to a neighbouring lane if nobody is in it (or moving into it) near the car, and another lane stays
+   * free there too: a lane change never walls off the road. Otherwise tries again a little later.
+   */
+  #changeLane(car) {
+    const lanes = [car.lane - 1, car.lane + 1].filter((lane) => lane >= 0 && lane < this.road.laneCount);
+    const target = lanes.length === 1 ? lanes[0] : lanes[this.rng() < 0.5 ? 0 : 1];
+    const taken = new Set();
+    for (const other of this.cars) {
+      if (other === car || Math.abs(other.y - car.y) >= LANE_CHANGE_WINDOW) continue;
+      taken.add(other.lane).add(other.targetLane);
+    }
+    const otherFree = [...Array(this.road.laneCount).keys()].some((l) => l !== car.lane && l !== target && !taken.has(l));
+    // (LANE_CHANGE_WINDOW < WALL_GAP, so a car further than the window but closer than WALL_GAP can still make a
+    // wall with this one: the wall rule above then holds that car back.)
+    if (taken.has(target) || !otherFree) {
+      car.nextChange = this.frame + RETRY_FRAMES;
+      return;
+    }
+    car.targetLane = target;
+    car.nextChange = this.#nextChange();
+  }
 }

@@ -15,7 +15,7 @@ import {
   saveState,
   serializeState,
 } from './storage.js';
-import { CROSSOVER, FITNESS, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
+import { CROSSOVER, FITNESS, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH, TRAFFIC } from './config.js';
 import { clamp, lerp } from './utils.js';
 
 /** s1 … sN for the rays, then v for speed. */
@@ -45,13 +45,14 @@ const settings = {
   parents: PARENTS,
   crossover: CROSSOVER,
   fitness: FITNESS, // set from the saved brain below, so its record keeps its meaning
+  traffic: TRAFFIC, // likewise
   speed: 1,
   autoEvolve: true,
   newTrackOnClear: true,
 };
 
 const stored = loadState();
-if (stored) settings.fitness = stored.fitnessMode;
+if (stored) Object.assign(settings, { fitness: stored.fitnessMode, traffic: stored.traffic });
 const app = {
   mode: 'train',
   generation: stored?.generation ?? 1,
@@ -111,6 +112,7 @@ function useBrain(state) {
     architecture,
     fitness: 0,
     fitnessMode: settings.fitness,
+    traffic: settings.traffic,
     generation,
     trackSeed: app.trackSeed,
     history,
@@ -170,6 +172,7 @@ function persist(brain, fitness) {
     architecture: app.architecture,
     fitness,
     fitnessMode: settings.fitness,
+    traffic: settings.traffic,
     generation: app.generation,
     trackSeed: app.trackSeed,
     history: app.history,
@@ -191,6 +194,7 @@ function startRun() {
     parents: app.parents?.slice(0, settings.parents), // K may have been lowered since the pool was made
     crossover: settings.crossover,
     fitness: settings.fitness,
+    traffic: settings.traffic,
     architecture: app.architecture,
     trackSeed: app.runSeed,
     brain: savedBrain(),
@@ -549,6 +553,19 @@ function bindUI() {
     persist(savedBrain(), 0);
     showChartTitle();
     drawChart();
+    startRun();
+  });
+
+  const traffic = $('traffic');
+  traffic.value = settings.traffic;
+  traffic.addEventListener('change', () => {
+    // A record set in other traffic doesn't apply: start it again (the chart carries on) and rerun.
+    settings.traffic = traffic.value;
+    app.record = 0;
+    app.stagnation = 0;
+    app.parents = null;
+    persist(savedBrain(), 0);
+    traffic.blur(); // so the arrow keys drive the car instead of changing the traffic
     startRun();
   });
 

@@ -4,7 +4,7 @@ import { Road } from './road.js';
 import { Car, DEFAULT_ARCHITECTURE, brainFits, brainShape } from './car.js';
 import { NeuralNetwork } from './network.js';
 import { bestIndex, createPopulation } from './evolution.js';
-import { generateTrafficLayout } from './traffic.js';
+import { Traffic } from './traffic.js';
 import {
   AI_SPEED,
   BEHIND_LIMIT,
@@ -19,9 +19,8 @@ import {
   STALL_GAIN,
   START_Y,
   STEERING_PENALTY,
-  TRAFFIC_COLORS,
+  TRAFFIC,
   TRAFFIC_ROWS,
-  TRAFFIC_SPEED,
 } from './config.js';
 
 export const createRoad = () => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES);
@@ -43,6 +42,7 @@ export function fitnessPenalties(fitness) {
  *
  * `fitness` is 'distance' or 'smooth' (distance minus penalties for steering changes and braking).
  * `architecture` is the cars' sensors and network (see DEFAULT_ARCHITECTURE in car.js); brains must fit it.
+ * `traffic` is how traffic drives: 'calm', 'normal' or 'chaotic' (see TRAFFIC_MODES in config.js).
  */
 export class Simulation {
   constructor({
@@ -58,6 +58,7 @@ export class Simulation {
     crossover = false,
     fitness = 'distance',
     architecture = DEFAULT_ARCHITECTURE,
+    traffic = TRAFFIC,
     rows = TRAFFIC_ROWS,
     rng = Math.random,
   } = {}) {
@@ -71,16 +72,9 @@ export class Simulation {
     }
     this.road = createRoad();
 
-    const layout = generateTrafficLayout({ seed: trackSeed, laneCount: LANES, rows });
-    this.traffic = layout.map(
-      ({ lane, y }, i) =>
-        new Car(this.road.getLaneCenter(lane), y, CAR_W, CAR_H, {
-          type: 'dummy',
-          maxSpeed: TRAFFIC_SPEED,
-          color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
-        }),
-    );
-    this.lastTraffic = this.traffic.reduce((a, b) => (b.y < a.y ? b : a));
+    this.flow = new Traffic({ road: this.road, seed: trackSeed, mode: traffic, rows });
+    this.traffic = this.flow.cars;
+    this.lastTraffic = this.flow.front(); // the front-most traffic car: past it, the track is cleared
 
     this.cars = this.#createCars({ population, mutation, brain, brains, elite, randomShare, parents, crossover, rng });
     for (const car of this.cars) {
@@ -123,8 +117,9 @@ export class Simulation {
     if (this.finished) return true;
     this.frame++;
 
-    for (const t of this.traffic) t.update(this.road.borders, []);
-    this.trafficTravel = this.lastTraffic.startY - this.lastTraffic.y;
+    this.flow.step();
+    this.trafficTravel = this.flow.travel; // how far traffic has gone on average, for the stall rule
+    this.lastTraffic = this.flow.front();
 
     for (const car of this.cars) car.update(this.road.borders, this.traffic);
     this.leader = this.#pickLeader();

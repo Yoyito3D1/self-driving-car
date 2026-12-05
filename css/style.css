@@ -131,7 +131,8 @@ body {
 .controls label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); grid-column: span 2; }
 .controls label.check:has(input:disabled) { color: var(--muted); }
 .controls input[type="range"] { accent-color: var(--accent); }
-.controls input[type="number"] {
+.controls input[type="number"],
+.controls select {
   background: var(--surface); color: var(--text);
   border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit;
 }

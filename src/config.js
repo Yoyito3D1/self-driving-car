@@ -12,6 +12,27 @@ export const TRAFFIC_SPEED = 2;
 export const TRAFFIC_ROWS = 40;
 export const TRAFFIC_COLORS = ['#a78bfa', '#f472b6', '#fb923c', '#4ade80', '#facc15'];
 
+/**
+ * How traffic drives (issue #14). 'calm' is the original: every car at TRAFFIC_SPEED, never changing lanes.
+ * Otherwise each car cruises at TRAFFIC_SPEED ± speedSpread and changes lanes every laneChangeEvery frames
+ * ([min, max]), when the lane is clear. Every mode starts from the same layout.
+ */
+export const TRAFFIC = 'calm';
+export const TRAFFIC_MODES = {
+  calm: { speedSpread: 0, laneChangeEvery: null },
+  normal: { speedSpread: 0.3, laneChangeEvery: [600, 1500] },
+  chaotic: { speedSpread: 0.6, laneChangeEvery: [200, 600] },
+};
+/** Px between bumpers under which a traffic car drops to the speed of the car ahead (and below it at half that). */
+export const TRAFFIC_SAFE_GAP = 60;
+/** Px ahead and behind that must be free of traffic in the lane a car moves into (and in one other lane). */
+export const LANE_CHANGE_WINDOW = 150;
+/**
+ * Px between traffic cars (centre to centre) under which cars filling every lane count as a wall the AI can't get
+ * through. The layout never builds one (its rows are at least 190 px apart), and moving traffic never closes one.
+ */
+export const WALL_GAP = 190;
+
 /** A car must gain STALL_GAIN px on the traffic within STALL_FRAMES frames, or it is taken out. */
 export const STALL_FRAMES = 300;
 export const STALL_GAIN = 60;
