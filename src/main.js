@@ -2,10 +2,11 @@
 // The rules of the world live in simulation.js.
 import { BRAIN_SHAPE, SENSOR_RAYS } from './car.js';
 import { NeuralNetwork } from './network.js';
-import { Simulation, chooseParent } from './simulation.js';
+import { Simulation } from './simulation.js';
+import { adaptiveMutation, chooseParent } from './evolution.js';
 import { drawNetwork } from './visualizer.js';
 import { loadState, saveState, clearState } from './storage.js';
-import { PX_PER_METRE, ROAD_WIDTH } from './config.js';
+import { PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
 import { clamp, lerp } from './utils.js';
 
 const INPUT_LABELS = [...Array.from({ length: SENSOR_RAYS }, (_, i) => `s${i + 1}`), 'v'];
@@ -23,7 +24,15 @@ const netCanvas = $('networkCanvas');
 const roadCtx = roadCanvas.getContext('2d');
 const netCtx = netCanvas.getContext('2d');
 
-const settings = { population: 150, mutation: 0.15, speed: 1, autoEvolve: true, newTrackOnClear: true };
+const settings = {
+  population: 150,
+  mutation: 0.15,
+  adaptive: false,
+  newcomers: true,
+  speed: 1,
+  autoEvolve: true,
+  newTrackOnClear: true,
+};
 
 const stored = loadState();
 const app = {
@@ -31,6 +40,7 @@ const app = {
   generation: stored?.generation ?? 1,
   trackSeed: stored?.trackSeed ?? randomSeed(),
   record: stored?.fitness ?? 0,
+  stagnation: 0, // generations in a row without a new record
   run: null, // the current Simulation
   camY: 0,
   paused: false,
@@ -65,7 +75,8 @@ function startRun() {
   app.run = new Simulation({
     mode: app.mode,
     population: settings.population,
-    mutation: settings.mutation,
+    mutation: currentMutation(),
+    randomShare: settings.newcomers ? RANDOM_SHARE : 0,
     trackSeed: app.trackSeed,
     brain: savedBrain(),
   });
@@ -96,17 +107,24 @@ function evolve(cleared) {
   const track = trackName();
   app.generation += 1;
 
-  const parent = chooseParent({ brain: savedBrain(), record: app.record }, best);
+  const parent = chooseParent({ brain: savedBrain(), record: app.record, stagnation: app.stagnation }, best);
   app.record = parent.record;
+  app.stagnation = parent.stagnation;
   persist(parent.brain, parent.record);
 
   if (cleared && settings.newTrackOnClear) {
     app.trackSeed = randomSeed();
     app.record = 0;
+    app.stagnation = 0;
     persist(parent.brain, 0);
     return `Generation ${generation} cleared track ${track}! Next: a new track.`;
   }
   return cleared ? `Generation ${generation} cleared track ${track}!` : `Generation ${generation}: best ${metres(best.fitness)}`;
+}
+
+/** The mutation rate the next generation will use (grows while training is stuck, if adaptive). */
+function currentMutation() {
+  return settings.adaptive ? adaptiveMutation(settings.mutation, app.stagnation) : settings.mutation;
 }
 
 function nextGeneration() {
@@ -175,6 +193,8 @@ function updateStats() {
   setText('statDist', metres(run.leader.fitness));
   setText('statPassed', `${run.overtakenCount()} / ${run.traffic.length}`);
   setText('statRecord', metres(app.record));
+  setText('statStuck', app.stagnation === 1 ? '1 gen' : `${app.stagnation} gens`);
+  setText('statMutation', currentMutation().toFixed(2));
   setText('statTrack', trackName());
 }
 
@@ -238,6 +258,14 @@ function bindUI() {
     if (settings.autoEvolve && app.run.finished && app.mode === 'train') schedule(startRun, 300);
   });
 
+  const adaptive = $('adaptive');
+  adaptive.checked = settings.adaptive;
+  adaptive.addEventListener('change', () => (settings.adaptive = adaptive.checked));
+
+  const newcomers = $('newcomers');
+  newcomers.checked = settings.newcomers;
+  newcomers.addEventListener('change', () => (settings.newcomers = newcomers.checked));
+
   const newTrack = $('newTrackOnClear');
   newTrack.checked = settings.newTrackOnClear;
   newTrack.addEventListener('change', () => (settings.newTrackOnClear = newTrack.checked));
@@ -247,6 +275,7 @@ function bindUI() {
   $('trackBtn').addEventListener('click', () => {
     app.trackSeed = randomSeed();
     app.record = 0;
+    app.stagnation = 0;
     persist(savedBrain(), 0);
     startRun();
   });
@@ -255,6 +284,7 @@ function bindUI() {
     clearState();
     app.generation = 1;
     app.record = 0;
+    app.stagnation = 0;
     startRun();
   });
 

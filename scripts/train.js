@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import { train } from '../src/trainer.js';
 import { parseState, serializeState } from '../src/storage.js';
 import { mulberry32 } from '../src/traffic.js';
-import { HELD_OUT_SEED_START, PX_PER_METRE } from '../src/config.js';
+import { HELD_OUT_SEED_START, PX_PER_METRE, RANDOM_SHARE } from '../src/config.js';
 
 const HELP = `Train the self-driving car without a browser.
 
@@ -15,7 +15,11 @@ Usage: npm run train -- [options]
 
   --generations <n>   generations to run (default 100)
   --population <n>    cars per generation (default 150)
-  --mutation <x>      mutation rate, 0 to 1 (default 0.15)
+  --mutation <x>      base mutation rate, 0 to 1 (default 0.15)
+  --adaptive          raise the mutation rate while training is stuck, and reset
+                      it on the next record (off by default)
+  --random-share <x>  share of each generation that is new random brains,
+                      0 to 0.5 (default ${RANDOM_SHARE})
   --seed <n>          first track seed (default: from --resume, else random)
   --tracks <n>        stop after clearing this many tracks in total (default 1)
   --tracks-per-gen <n>  drive every generation on n tracks (seed, seed + 1, …)
@@ -42,6 +46,8 @@ function readArgs() {
         generations: { type: 'string', default: '100' },
         population: { type: 'string', default: '150' },
         mutation: { type: 'string', default: '0.15' },
+        adaptive: { type: 'boolean', default: false },
+        'random-share': { type: 'string', default: String(RANDOM_SHARE) },
         seed: { type: 'string' },
         tracks: { type: 'string', default: '1' },
         'tracks-per-gen': { type: 'string', default: '1' },
@@ -66,11 +72,15 @@ function readArgs() {
   };
   const mutation = Number(values.mutation);
   if (!(mutation >= 0 && mutation <= 1)) fail('--mutation must be a number from 0 to 1');
+  const randomShare = Number(values['random-share']);
+  if (!(randomShare >= 0 && randomShare <= 0.5)) fail('--random-share must be a number from 0 to 0.5');
 
   return {
     generations: int('generations', 1, 100000),
     population: int('population', 1, 5000),
     mutation,
+    adaptive: values.adaptive,
+    randomShare,
     seed: values.seed === undefined ? undefined : int('seed', 0, HELD_OUT_SEED_START - 1),
     tracks: int('tracks', 1, 1000),
     tracksPerGeneration: int('tracks-per-gen', 1, 100),
@@ -98,7 +108,8 @@ const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
 mkdirSync(dirname(args.out), { recursive: true });
 
 console.log(
-  `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}, ` +
+  `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}` +
+    `${args.adaptive ? ' (adaptive)' : ' (fixed)'}, ${Math.round(args.randomShare * 100)}% random newcomers, ` +
     `track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
     (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
     ` → ${args.out}`,
@@ -112,6 +123,8 @@ try {
   generations: args.generations,
   population: args.population,
   mutation: args.mutation,
+  adaptive: args.adaptive,
+  randomShare: args.randomShare,
   seed,
   tracks: args.tracks,
   tracksPerGeneration: args.tracksPerGeneration,
@@ -128,6 +141,7 @@ try {
         `best ${metres(report.best).padStart(7)}`,
         `record ${metres(report.record).padStart(7)}`,
         `overtaken ${String(report.overtaken).padStart(2)}/${report.traffic}`,
+        `mutation ${report.mutation.toFixed(2)}`,
         `${((now - lap) / 1000).toFixed(1)}s`,
         report.cleared ? 'CLEARED' : '',
       ]

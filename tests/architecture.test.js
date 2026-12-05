@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const CORE = ['simulation', 'trainer', 'benchmark', 'config', 'car', 'sensor', 'network', 'road', 'traffic', 'utils'];
+const CORE = ['simulation', 'evolution', 'trainer', 'benchmark', 'config', 'car', 'sensor', 'network', 'road', 'traffic', 'utils'];
 const BROWSER_ONLY = /\b(document|window|localStorage|sessionStorage|requestAnimationFrame|navigator)\b/;
 
 const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

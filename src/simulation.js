@@ -3,6 +3,7 @@
 import { Road } from './road.js';
 import { BRAIN_SHAPE, Car } from './car.js';
 import { NeuralNetwork } from './network.js';
+import { createPopulation } from './evolution.js';
 import { generateTrafficLayout } from './traffic.js';
 import {
   AI_SPEED,
@@ -40,6 +41,7 @@ export class Simulation {
     brain = null,
     brains = null,
     elite = false,
+    randomShare = 0,
     rows = TRAFFIC_ROWS,
     rng = Math.random,
   } = {}) {
@@ -57,7 +59,7 @@ export class Simulation {
     );
     this.lastTraffic = this.traffic.reduce((a, b) => (b.y < a.y ? b : a));
 
-    this.cars = this.#createCars({ population, mutation, brain, brains, elite, rng });
+    this.cars = this.#createCars({ population, mutation, brain, brains, elite, randomShare, rng });
     for (const car of this.cars) {
       car.bestGain = 0;
       car.stall = 0;
@@ -70,7 +72,7 @@ export class Simulation {
     this.leader = this.cars[0];
   }
 
-  #createCars({ population, mutation, brain, brains, elite, rng }) {
+  #createCars({ population, mutation, brain, brains, elite, randomShare, rng }) {
     const x = this.road.getLaneCenter(Math.floor(LANES / 2));
     const make = (type, carBrain, color) =>
       new Car(x, START_Y, CAR_W, CAR_H, { type, maxSpeed: AI_SPEED, brain: carBrain, color });
@@ -79,7 +81,7 @@ export class Simulation {
     if (this.mode === 'drive') return [make('keys', copy(), '#f472b6')];
     if (this.mode === 'demo') return [make('ai', copy(), '#22d3ee')];
 
-    const generation = brains ?? createPopulation({ brain, population, mutation, rng });
+    const generation = brains ?? createPopulation({ brain, population, mutation, randomShare, rng });
     const cars = generation.map((carBrain) => make('ai', carBrain));
     cars[0].isElite = brains ? elite : Boolean(brain);
     return cars;
@@ -156,26 +158,4 @@ export class Simulation {
       if (!car.damaged && !car.isElite && car.y - this.leader.y > BEHIND_LIMIT) car.kill('behind');
     }
   }
-}
-
-/**
- * The brains for one training generation: an unchanged copy of `brain` first (elitism),
- * then mutated copies. With no brain, every one is random.
- */
-export function createPopulation({ brain = null, population = 150, mutation = 0.15, rng = Math.random } = {}) {
-  return Array.from({ length: population }, (_, i) => {
-    if (!brain) return new NeuralNetwork(BRAIN_SHAPE, rng);
-    const copy = NeuralNetwork.clone(brain);
-    if (i > 0) NeuralNetwork.mutate(copy, mutation, rng);
-    return copy;
-  });
-}
-
-/**
- * Elitism: the next parent is the generation's best car only if it matches or beats the record.
- * `parent` is { brain, record }; `best` is anything with { brain, fitness }.
- */
-export function chooseParent(parent, best) {
-  if (!parent.brain || best.fitness >= parent.record) return { brain: best.brain, record: best.fitness };
-  return parent;
 }

@@ -30,3 +30,13 @@ export const PX_PER_METRE = 10;
  */
 export const HELD_OUT_SEED_START = 1_000_000_000;
 export const BENCHMARK_TRACKS = 50;
+
+/**
+ * Adaptive mutation (opt-in): every MUTATION_PATIENCE generations without a new record, mutation × MUTATION_BOOST,
+ * up to MUTATION_MAX. 15 tested better than 5, which disrupted runs that were still making slow progress.
+ */
+export const MUTATION_PATIENCE = 15;
+export const MUTATION_BOOST = 1.5;
+export const MUTATION_MAX = 0.5;
+/** Share of each generation that is brand-new random brains. */
+export const RANDOM_SHARE = 0.05;

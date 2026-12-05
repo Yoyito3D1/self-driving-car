@@ -39,7 +39,8 @@ network, mutation, and the canvas rendering of both the road and the network.
    brake/reverse.
 3. **Evolution**: each generation, N cars drive the same traffic. Fitness is the distance travelled. The best brain is
    saved, and the next generation is made of mutated copies of it (every weight is pulled towards a random value by
-   the mutation rate), plus one unmutated copy.
+   the mutation rate), plus one unmutated copy and 5% brand-new random brains that keep some variety.
+   Optionally, the mutation rate rises while the record stops improving.
 
 No gradients and no training data: driving behaviour emerges from selection alone.
 
@@ -86,7 +87,9 @@ First results (100 generations × 150 cars each, scored on the 50 unseen tracks)
 | 5 tracks per generation | 6% cleared (stuck early) | 78% cleared |
 
 When training gets going, ranking brains on several tracks generalises better. But half the runs got stuck early
-whichever way they trained, which is the plateau problem tracked in issue #3.
+whichever way they trained. Issue #3 measured two fixes over 8 runs each: random newcomers helped (3/8 runs cleared
+the track instead of 2/8, 21% of unseen tracks cleared on average instead of 15%), so they are on by default.
+Raising the mutation rate when stuck got stalled runs further, but those brains generalised worse, so it is opt-in.
 
 Run the tests (Node 22+):
 

@@ -84,13 +84,13 @@ body {
 /* ---------- stats */
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin: 0;
 }
 .stats div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
 .stats dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
-.stats dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* ---------- network */
 .network { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }

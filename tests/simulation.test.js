@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Simulation, chooseParent } from '../src/simulation.js';
+import { Simulation } from '../src/simulation.js';
+import { chooseParent } from '../src/evolution.js';
 import { NeuralNetwork } from '../src/network.js';
 import { BRAIN_SHAPE } from '../src/car.js';
 import { STALL_FRAMES } from '../src/config.js';

@@ -35,6 +35,8 @@
         <div><dt>Distance</dt><dd id="statDist">0 m</dd></div>
         <div><dt>Overtaken</dt><dd id="statPassed">0</dd></div>
         <div><dt>Record</dt><dd id="statRecord">0 m</dd></div>
+        <div class="train-only" title="Generations in a row without a new record"><dt>Stuck</dt><dd id="statStuck">0 gens</dd></div>
+        <div class="train-only" title="Mutation rate this generation uses"><dt>Mutation</dt><dd id="statMutation">0.15</dd></div>
         <div><dt>Track</dt><dd id="statTrack">#0000</dd></div>
       </dl>
 
@@ -50,13 +52,15 @@
         <label class="train-only">Population
           <input id="population" type="number" min="1" max="500" step="10">
         </label>
-        <label class="train-only">Mutation <output id="mutationValue"></output>
+        <label class="train-only">Base mutation <output id="mutationValue"></output>
           <input id="mutation" type="range" min="0" max="0.5" step="0.01">
         </label>
         <label class="no-drive">Sim speed <output id="speedValue"></output>
           <input id="speed" type="range" min="1" max="10" step="1">
         </label>
         <label class="check train-only"><input id="autoEvolve" type="checkbox"> Auto-evolve</label>
+        <label class="check train-only" title="Every 15 generations without a new record, mutation × 1.5 (up to 0.5)"><input id="adaptive" type="checkbox"> Raise mutation when stuck</label>
+        <label class="check train-only" title="5% of every generation are brand-new random brains"><input id="newcomers" type="checkbox"> Add random newcomers (5%)</label>
         <label class="check train-only"><input id="newTrackOnClear" type="checkbox"> New track after clearing one</label>
 
         <div class="buttons">
@@ -74,6 +78,8 @@
         <p>Each generation, a population of cars drives the same traffic. The one that gets furthest is saved, and the next
           generation is built from mutated copies of it. The unchanged best brain always drives too, so progress is never lost.</p>
         <p>Cars that crash, fall far behind or stop gaining on the traffic are taken out early, which keeps each generation short.</p>
+        <p>A few brand-new random brains join every generation, to keep some variety. Optionally, the mutation rate rises when
+          the record stops improving, which helps escape a dead end on the current track.</p>
       </details>
     </aside>
   </main>

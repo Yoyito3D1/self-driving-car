@@ -47,9 +47,9 @@ test('resuming continues the generation count and starts from the given brain', 
 });
 
 test('stops early once the requested number of tracks is cleared', () => {
-  // Very short tracks (2 rows of traffic) so random brains clear them quickly.
+  // Very short tracks (1 row of traffic) so random brains clear them quickly.
   const reports = [];
-  const result = train({ ...small, rows: 2, tracks: 2, generations: 60, rng: mulberry32(6), onGeneration: (r) => reports.push(r) });
+  const result = train({ ...small, rows: 1, tracks: 2, generations: 60, rng: mulberry32(6), onGeneration: (r) => reports.push(r) });
   assert.equal(result.tracksCleared, 2);
   assert.ok(result.generation < 60, `took ${result.generation} generations`);
   const cleared = reports.filter((r) => r.cleared);

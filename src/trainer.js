@@ -1,6 +1,8 @@
 // Training without a browser: runs generations back to back as fast as the CPU allows.
 // Used by `npm run train` (scripts/train.js).
-import { Simulation, chooseParent, createPopulation } from './simulation.js';
+import { Simulation } from './simulation.js';
+import { adaptiveMutation, chooseParent, createPopulation } from './evolution.js';
+import { RANDOM_SHARE } from './config.js';
 import { isHeldOut } from './benchmark.js';
 
 /**
@@ -10,16 +12,22 @@ import { isHeldOut } from './benchmark.js';
  * a brain's fitness is its average distance over them. Training on several tracks is slower,
  * but rewards brains that can drive rather than brains that memorised one layout.
  *
+ * A share of every generation is brand-new random brains (`randomShare`), which keeps some variety.
+ * With `adaptive`, the mutation rate also grows while the record stops improving (off by default:
+ * it gets runs past early stalls, but in tests the resulting brains generalised worse; see issue #3).
+ *
  * When the best brain clears all of the generation's tracks, training moves on to the next ones,
  * and stops once `tracks` tracks have been cleared in total.
  *
  * `onGeneration(report, parent)` is called after every generation, with
- * report = { generation, trackSeed, seeds, best, record, cleared, overtaken, traffic, frames }.
+ * report = { generation, trackSeed, seeds, best, record, stagnation, mutation, cleared, overtaken, traffic, frames }.
  */
 export function train({
   generations = 100,
   population = 150,
   mutation = 0.15,
+  adaptive = false,
+  randomShare = RANDOM_SHARE,
   seed = 1,
   tracks = 1,
   tracksPerGeneration = 1,
@@ -30,7 +38,7 @@ export function train({
   rng = Math.random,
   onGeneration = () => {},
 } = {}) {
-  let parent = { brain, record };
+  let parent = { brain, record, stagnation: 0 };
   let trackSeed = seed;
   let tracksCleared = 0;
   let generation = startGeneration - 1;
@@ -42,7 +50,8 @@ export function train({
       throw new Error(`Track seed ${seeds.find(isHeldOut)} is held out for the benchmark; train on lower seeds.`);
     }
 
-    const brains = createPopulation({ brain: parent.brain, population, mutation, rng });
+    const rate = adaptive ? adaptiveMutation(mutation, parent.stagnation) : mutation;
+    const brains = createPopulation({ brain: parent.brain, population, mutation: rate, randomShare, rng });
     const runs = seeds.map((s) => {
       const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), rows });
       while (!sim.step());
@@ -63,6 +72,8 @@ export function train({
         seeds,
         best: best.fitness,
         record: parent.record,
+        stagnation: parent.stagnation,
+        mutation: rate,
         cleared,
         overtaken: runs.reduce((sum, sim) => sum + sim.overtakenCount(), 0),
         traffic: runs.reduce((sum, sim) => sum + sim.traffic.length, 0),
@@ -76,7 +87,7 @@ export function train({
       if (tracksCleared >= tracks) break;
       // New tracks: keep the brain, but the record from the old ones doesn't apply.
       trackSeed += seeds.length;
-      parent = { brain: parent.brain, record: 0 };
+      parent = { brain: parent.brain, record: 0, stagnation: 0 };
     }
   }
 
