@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NeuralNetwork } from '../src/network.js';
 import { mulberry32 } from '../src/traffic.js';
+import { BRAIN_SHAPE } from '../src/car.js';
 
 test('builds levels with the requested shape', () => {
   const net = new NeuralNetwork([6, 6, 4]);
@@ -47,4 +48,35 @@ test('fromJSON rejects malformed data', () => {
   assert.throws(() => NeuralNetwork.fromJSON({ levels: [{ biases: [0], weights: [[Infinity]] }] }), 'not finite');
   assert.throws(() => NeuralNetwork.fromJSON(JSON.parse('{"levels":[{"biases":[1e999],"weights":[[0]]}]}')), 'overflows to Infinity');
   assert.throws(() => NeuralNetwork.fromJSON({ levels: [{ biases: [0, 0], weights: [[1]] }] }));
+});
+
+test('crossover takes every weight and bias from one parent or the other', () => {
+  const a = new NeuralNetwork(BRAIN_SHAPE, mulberry32(1));
+  const b = new NeuralNetwork(BRAIN_SHAPE, mulberry32(2));
+  const child = NeuralNetwork.crossover(a, b, mulberry32(3));
+  assert.deepEqual(NeuralNetwork.shape(child), BRAIN_SHAPE);
+  let fromA = 0;
+  let fromB = 0;
+  child.levels.forEach((level, l) => {
+    const pick = (value, va, vb) => {
+      assert.ok(value === va || value === vb, 'every value comes from a parent');
+      if (value === va) fromA++;
+      else fromB++;
+    };
+    level.biases.forEach((v, i) => pick(v, a.levels[l].biases[i], b.levels[l].biases[i]));
+    level.weights.forEach((row, j) => row.forEach((v, i) => pick(v, a.levels[l].weights[j][i], b.levels[l].weights[j][i])));
+  });
+  assert.ok(fromA > 10 && fromB > 10, `roughly half from each (${fromA} / ${fromB})`);
+  assert.notEqual(child.levels[0].weights, a.levels[0].weights, 'the child is a new network, not a parent');
+});
+
+test('crossover with rng always low takes everything from the second parent, always high from the first', () => {
+  const a = new NeuralNetwork(BRAIN_SHAPE, mulberry32(1));
+  const b = new NeuralNetwork(BRAIN_SHAPE, mulberry32(2));
+  assert.deepEqual(NeuralNetwork.crossover(a, b, () => 0).levels[1].weights, b.levels[1].weights);
+  assert.deepEqual(NeuralNetwork.crossover(a, b, () => 0.99).levels[1].weights, a.levels[1].weights);
+});
+
+test('crossover refuses parents of different shapes', () => {
+  assert.throws(() => NeuralNetwork.crossover(new NeuralNetwork([6, 6, 4]), new NeuralNetwork([6, 5, 4])));
 });

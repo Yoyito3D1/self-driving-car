@@ -42,6 +42,8 @@ export class Simulation {
     brains = null,
     elite = false,
     randomShare = 0,
+    parents,
+    crossover = false,
     rows = TRAFFIC_ROWS,
     rng = Math.random,
   } = {}) {
@@ -59,7 +61,7 @@ export class Simulation {
     );
     this.lastTraffic = this.traffic.reduce((a, b) => (b.y < a.y ? b : a));
 
-    this.cars = this.#createCars({ population, mutation, brain, brains, elite, randomShare, rng });
+    this.cars = this.#createCars({ population, mutation, brain, brains, elite, randomShare, parents, crossover, rng });
     for (const car of this.cars) {
       car.bestGain = 0;
       car.stall = 0;
@@ -72,7 +74,7 @@ export class Simulation {
     this.leader = this.cars[0];
   }
 
-  #createCars({ population, mutation, brain, brains, elite, randomShare, rng }) {
+  #createCars({ population, mutation, brain, brains, elite, randomShare, parents, crossover, rng }) {
     const x = this.road.getLaneCenter(Math.floor(LANES / 2));
     const make = (type, carBrain, color) =>
       new Car(x, START_Y, CAR_W, CAR_H, { type, maxSpeed: AI_SPEED, brain: carBrain, color });
@@ -81,7 +83,7 @@ export class Simulation {
     if (this.mode === 'drive') return [make('keys', copy(), '#f472b6')];
     if (this.mode === 'demo') return [make('ai', copy(), '#22d3ee')];
 
-    const generation = brains ?? createPopulation({ brain, population, mutation, randomShare, rng });
+    const generation = brains ?? createPopulation({ brain, parents, crossover, population, mutation, randomShare, rng });
     const cars = generation.map((carBrain) => make('ai', carBrain));
     cars[0].isElite = brains ? elite : Boolean(brain);
     return cars;

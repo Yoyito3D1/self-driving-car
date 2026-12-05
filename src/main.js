@@ -2,7 +2,7 @@
 // The rules of the world live in simulation.js.
 import { SENSOR_RAYS } from './car.js';
 import { Simulation } from './simulation.js';
-import { adaptiveMutation, chooseParent } from './evolution.js';
+import { adaptiveMutation, chooseParent, parentPool } from './evolution.js';
 import { drawNetwork } from './visualizer.js';
 import { CHART_COLORS, drawProgressChart, entryIndexAt } from './chart.js';
 import { addEntry, generationStats } from './history.js';
@@ -16,14 +16,14 @@ import {
   saveState,
   serializeState,
 } from './storage.js';
-import { PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
+import { CROSSOVER, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
 import { clamp, lerp } from './utils.js';
 
 const INPUT_LABELS = [...Array.from({ length: SENSOR_RAYS }, (_, i) => `s${i + 1}`), 'v'];
 const OUTPUT_LABELS = ['↑', '←', '→', '↓'];
 const PRETRAINED_URL = new URL('../brains/pretrained.json', import.meta.url); // relative: works under any subpath
 const HINTS = {
-  train: 'Each generation drives mutated copies of the best brain so far. The best car is saved automatically.',
+  train: 'Each generation is bred from the best cars so far. The best car is saved automatically.',
   demo: 'The best brain so far drives alone (on a first visit: a brain pre-trained on many tracks). Nothing is learned here.',
   drive: 'Drive with the arrow keys or WASD (on a touch screen, the buttons on the road). The network shows what the AI would do in your place.',
 };
@@ -42,6 +42,8 @@ const settings = {
   mutation: 0.15,
   adaptive: false,
   newcomers: true,
+  parents: PARENTS,
+  crossover: CROSSOVER,
   speed: 1,
   autoEvolve: true,
   newTrackOnClear: true,
@@ -55,6 +57,7 @@ const app = {
   runSeed: null, // the track of the current run
   record: stored?.fitness ?? 0,
   stagnation: 0, // generations in a row without a new record
+  parents: null, // the next generation's parents (top K), in memory only; null = just the saved brain
   history: stored?.history ?? [], // one entry per training generation, for the chart
   chartHover: -1, // history index under the mouse
   run: null, // the current Simulation
@@ -95,7 +98,7 @@ function useBrain(state) {
   // Its record was set on other tracks (or averaged over several), so it doesn't apply here: start from 0.
   const { brain, generation, history } = state;
   if (!saveState({ brain, fitness: 0, generation, trackSeed: app.trackSeed, history })) return false;
-  Object.assign(app, { generation, history, record: 0, stagnation: 0 });
+  Object.assign(app, { generation, history, record: 0, stagnation: 0, parents: null });
   return true;
 }
 
@@ -158,6 +161,8 @@ function startRun() {
     population: settings.population,
     mutation: currentMutation(),
     randomShare: settings.newcomers ? RANDOM_SHARE : 0,
+    parents: app.parents?.slice(0, settings.parents), // K may have been lowered since the pool was made
+    crossover: settings.crossover,
     trackSeed: app.runSeed,
     brain: savedBrain(),
   });
@@ -201,11 +206,19 @@ function evolve(cleared) {
   app.record = parent.record;
   app.stagnation = parent.stagnation;
   persist(parent.brain, parent.record);
+  const { cars } = app.run;
+  app.parents = parentPool({
+    elite: parent.brain,
+    brains: cars.map((car) => car.brain),
+    fitness: cars.map((car) => car.fitness),
+    k: settings.parents,
+  });
 
   if (cleared && settings.newTrackOnClear) {
     app.trackSeed = randomSeed();
     app.record = 0;
     app.stagnation = 0;
+    app.parents = null;
     persist(parent.brain, 0);
     return `Generation ${generation} cleared track ${track}! Next: a new track.`;
   }
@@ -402,6 +415,20 @@ function bindUI() {
   adaptive.checked = settings.adaptive;
   adaptive.addEventListener('change', () => (settings.adaptive = adaptive.checked));
 
+  const parents = $('parents');
+  const crossover = $('crossover');
+  const showParents = () => {
+    parents.value = settings.parents;
+    crossover.disabled = settings.parents === 1; // crossover needs two parents
+  };
+  showParents();
+  parents.addEventListener('change', () => {
+    settings.parents = clamp(Math.round(Number(parents.value) || 1), 1, 20);
+    showParents();
+  });
+  crossover.checked = settings.crossover;
+  crossover.addEventListener('change', () => (settings.crossover = crossover.checked));
+
   const newcomers = $('newcomers');
   newcomers.checked = settings.newcomers;
   newcomers.addEventListener('change', () => (settings.newcomers = newcomers.checked));
@@ -416,6 +443,7 @@ function bindUI() {
     app.trackSeed = randomSeed();
     app.record = 0;
     app.stagnation = 0;
+    app.parents = null;
     app.history = [];
     persist(savedBrain(), 0);
     drawChart();
@@ -426,6 +454,7 @@ function bindUI() {
     app.generation = 1;
     app.record = 0;
     app.stagnation = 0;
+    app.parents = null;
     app.history = [];
     persist(null, 0); // saved with no brain, so the next visit keeps random brains too
     drawChart();

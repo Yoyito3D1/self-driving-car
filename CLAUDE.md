@@ -33,11 +33,11 @@ These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.t
 ## Map
 
 - `src/simulation.js`: one run of the world (traffic, cars, stall and straggler rules, leader, end of run)
-- `src/evolution.js`: the genetic algorithm: `chooseParent` (elitism, stagnation count), `createPopulation` (elite, mutants, random newcomers), `adaptiveMutation`
+- `src/evolution.js`: the genetic algorithm: `chooseParent` (elitism, stagnation count), `parentPool` (record holder + top K), `createPopulation` (elite, children of the pool with optional crossover, random newcomers), `adaptiveMutation`
 - `src/trainer.js`: generations back to back for headless training (one or several tracks per generation); `scripts/train.js` is its command line
 - `src/benchmark.js`: held-out seeds and the generalisation score; `scripts/benchmark.js` is its command line
 - `src/car.js`: physics, collisions, sensor → brain → controls, drawing
-- `src/network.js`: feed-forward network, mutation, clone, JSON
+- `src/network.js`: feed-forward network, mutation, crossover, clone, JSON
 - `src/sensor.js`, `src/road.js`, `src/traffic.js` (seeded layout), `src/utils.js` (geometry)
 - `src/main.js`: page, camera, rendering, UI, generations and saving
 - `src/history.js`: per-generation best/average for the progress chart; `src/chart.js`: draws it

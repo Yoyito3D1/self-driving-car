@@ -1,8 +1,8 @@
 // Training without a browser: runs generations back to back as fast as the CPU allows.
 // Used by `npm run train` (scripts/train.js).
 import { Simulation } from './simulation.js';
-import { adaptiveMutation, chooseParent, createPopulation } from './evolution.js';
-import { RANDOM_SHARE } from './config.js';
+import { adaptiveMutation, chooseParent, createPopulation, parentPool } from './evolution.js';
+import { CROSSOVER, PARENTS, RANDOM_SHARE } from './config.js';
 import { isHeldOut } from './benchmark.js';
 import { generationStats } from './history.js';
 
@@ -14,6 +14,8 @@ import { generationStats } from './history.js';
  * but rewards brains that can drive rather than brains that memorised one layout.
  *
  * A share of every generation is brand-new random brains (`randomShare`), which keeps some variety.
+ * Children come from the record holder plus the generation's best other brains, up to `parents`;
+ * with `crossover` each child mixes two of them (see createPopulation).
  * With `adaptive`, the mutation rate also grows while the record stops improving (off by default:
  * it gets runs past early stalls, but in tests the resulting brains generalised worse; see issue #3).
  *
@@ -29,6 +31,8 @@ export function train({
   mutation = 0.15,
   adaptive = false,
   randomShare = RANDOM_SHARE,
+  parents = PARENTS,
+  crossover = CROSSOVER,
   seed = 1,
   tracks = 1,
   tracksPerGeneration = 1,
@@ -40,6 +44,7 @@ export function train({
   onGeneration = () => {},
 } = {}) {
   let parent = { brain, record, stagnation: 0 };
+  let pool = brain ? [brain] : [];
   let trackSeed = seed;
   let tracksCleared = 0;
   let generation = startGeneration - 1;
@@ -52,7 +57,9 @@ export function train({
     }
 
     const rate = adaptive ? adaptiveMutation(mutation, parent.stagnation) : mutation;
-    const brains = createPopulation({ brain: parent.brain, population, mutation: rate, randomShare, rng });
+    const brains = createPopulation({
+      brain: parent.brain, parents: pool, crossover, population, mutation: rate, randomShare, rng,
+    });
     const runs = seeds.map((s) => {
       const sim = new Simulation({ trackSeed: s, brains, elite: Boolean(parent.brain), rows });
       while (!sim.step());
@@ -67,6 +74,7 @@ export function train({
     const cleared = runs.every((sim) => sim.hasCleared(sim.cars[bestIndex]));
 
     parent = chooseParent(parent, best);
+    pool = parentPool({ elite: parent.brain, brains, fitness, k: parents });
     onGeneration(
       {
         generation,
@@ -91,6 +99,7 @@ export function train({
       // New tracks: keep the brain, but the record from the old ones doesn't apply.
       trackSeed += seeds.length;
       parent = { brain: parent.brain, record: 0, stagnation: 0 };
+      pool = [parent.brain];
     }
   }
 

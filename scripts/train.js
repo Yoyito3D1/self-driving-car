@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import { train } from '../src/trainer.js';
 import { parseState, serializeState } from '../src/storage.js';
 import { mulberry32 } from '../src/traffic.js';
-import { HELD_OUT_SEED_START, PX_PER_METRE, RANDOM_SHARE } from '../src/config.js';
+import { CROSSOVER, HELD_OUT_SEED_START, PARENTS, PX_PER_METRE, RANDOM_SHARE } from '../src/config.js';
 
 const HELP = `Train the self-driving car without a browser.
 
@@ -20,6 +20,11 @@ Usage: npm run train -- [options]
                       it on the next record (off by default)
   --random-share <x>  share of each generation that is new random brains,
                       0 to 0.5 (default ${RANDOM_SHARE})
+  --parents <n>       children come from the record holder plus the generation's
+                      best other brains, n in all (default ${PARENTS})
+  --crossover, --no-crossover
+                      each child mixes the weights of two parents, or not
+                      (default ${CROSSOVER ? 'on' : 'off'}; no effect with --parents 1)
   --seed <n>          first track seed (default: from --resume, else random)
   --tracks <n>        stop after clearing this many tracks in total (default 1)
   --tracks-per-gen <n>  drive every generation on n tracks (seed, seed + 1, …)
@@ -48,6 +53,9 @@ function readArgs() {
         mutation: { type: 'string', default: '0.15' },
         adaptive: { type: 'boolean', default: false },
         'random-share': { type: 'string', default: String(RANDOM_SHARE) },
+        parents: { type: 'string', default: String(PARENTS) },
+        crossover: { type: 'boolean', default: false },
+        'no-crossover': { type: 'boolean', default: false },
         seed: { type: 'string' },
         tracks: { type: 'string', default: '1' },
         'tracks-per-gen': { type: 'string', default: '1' },
@@ -81,6 +89,8 @@ function readArgs() {
     mutation,
     adaptive: values.adaptive,
     randomShare,
+    parents: int('parents', 1, 50),
+    crossover: values['no-crossover'] ? false : values.crossover || CROSSOVER,
     seed: values.seed === undefined ? undefined : int('seed', 0, HELD_OUT_SEED_START - 1),
     tracks: int('tracks', 1, 1000),
     tracksPerGeneration: int('tracks-per-gen', 1, 100),
@@ -110,6 +120,7 @@ mkdirSync(dirname(args.out), { recursive: true });
 console.log(
   `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}` +
     `${args.adaptive ? ' (adaptive)' : ' (fixed)'}, ${Math.round(args.randomShare * 100)}% random newcomers, ` +
+    `${args.parents} parent(s)${args.crossover && args.parents > 1 ? ' with crossover' : ''}, ` +
     `track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
     (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
     ` → ${args.out}`,
@@ -125,6 +136,8 @@ try {
   mutation: args.mutation,
   adaptive: args.adaptive,
   randomShare: args.randomShare,
+  parents: args.parents,
+  crossover: args.crossover,
   seed,
   tracks: args.tracks,
   tracksPerGeneration: args.tracksPerGeneration,

@@ -35,16 +35,50 @@ export function adaptiveMutation(
 }
 
 /**
- * The brains for one generation: an unchanged copy of `brain` first (elitism), then mutated copies,
+ * The parents of the next generation: the elite (the record holder, see chooseParent) first, then the
+ * generation's best other brains, up to `k` in all. `brains[i]` scored `fitness[i]`; ties keep car order.
+ * Copies of the elite (car 0 drives one) are left out, compared by weights: it is often a different object.
+ */
+export function parentPool({ elite = null, brains, fitness, k = 1 }) {
+  const eliteWeights = elite && JSON.stringify(elite.levels);
+  const ranked = brains
+    .map((brain, i) => ({ brain, fitness: fitness[i], i }))
+    .sort((a, b) => b.fitness - a.fitness || a.i - b.i)
+    .map((r) => r.brain)
+    .filter((brain) => brain !== elite && JSON.stringify(brain.levels) !== eliteWeights);
+  return (elite ? [elite, ...ranked] : ranked).slice(0, Math.max(1, k));
+}
+
+/**
+ * The brains for one generation: an unchanged copy of `brain` first (elitism), then mutated children,
  * and finally a share of completely random newcomers, which keep some variety in the population.
  * With no brain, every one is random.
+ *
+ * Each child copies a parent picked at random from `parents` (default: just `brain`). With `crossover`,
+ * it takes every weight from one of two random parents instead. Then it is mutated.
+ * With a single parent no extra random numbers are drawn, so the result is the classic one-parent algorithm.
  */
-export function createPopulation({ brain = null, population = 150, mutation = 0.15, randomShare = 0, rng = Math.random } = {}) {
+export function createPopulation({
+  brain = null,
+  parents = brain ? [brain] : [],
+  crossover = false,
+  population = 150,
+  mutation = 0.15,
+  randomShare = 0,
+  rng = Math.random,
+} = {}) {
   const newcomers = brain ? Math.min(Math.round(population * randomShare), population - 1) : 0;
+  const pick = () => parents[Math.floor(rng() * parents.length)];
+  const child = () => {
+    if (parents.length <= 1) return NeuralNetwork.clone(brain);
+    const a = pick();
+    if (!crossover) return NeuralNetwork.clone(a);
+    const b = pick();
+    return a === b ? NeuralNetwork.clone(a) : NeuralNetwork.crossover(a, b, rng);
+  };
   return Array.from({ length: population }, (_, i) => {
     if (!brain || i >= population - newcomers) return new NeuralNetwork(BRAIN_SHAPE, rng);
-    const copy = NeuralNetwork.clone(brain);
-    if (i > 0) NeuralNetwork.mutate(copy, mutation, rng);
-    return copy;
+    if (i === 0) return NeuralNetwork.clone(brain);
+    return NeuralNetwork.mutate(child(), mutation, rng);
   });
 }

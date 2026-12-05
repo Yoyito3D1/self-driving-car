@@ -61,6 +61,24 @@ export class NeuralNetwork {
     return network;
   }
 
+  /**
+   * A child of two parents of the same shape: every weight and bias is taken from one parent or the
+   * other, with equal chance (uniform crossover).
+   */
+  static crossover(a, b, rng = Math.random) {
+    const shapeA = NeuralNetwork.shape(a).join();
+    if (shapeA !== NeuralNetwork.shape(b).join()) throw new Error('Crossover needs parents of the same shape');
+    const child = NeuralNetwork.clone(a);
+    child.levels.forEach((level, l) => {
+      const other = b.levels[l];
+      for (let i = 0; i < level.biases.length; i++) if (rng() < 0.5) level.biases[i] = other.biases[i];
+      level.weights.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++) if (rng() < 0.5) row[i] = other.weights[j][i];
+      });
+    });
+    return child;
+  }
+
   static shape(network) {
     return [network.levels[0].inputs.length, ...network.levels.map((l) => l.outputs.length)];
   }

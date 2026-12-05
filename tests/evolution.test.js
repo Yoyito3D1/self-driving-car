@@ -82,3 +82,76 @@ test('the trainer raises the mutation rate when stuck, and only when adaptive', 
   assert.ok(close(adaptive[15], 0.0015), `generation 16 uses ${adaptive[15]}`);
   assert.deepEqual(run(false), Array(17).fill(0.001));
 });
+
+const brainsFrom = (...seeds) => seeds.map((s) => new NeuralNetwork(BRAIN_SHAPE, mulberry32(s)));
+const weightsOf = (brains) => brains.map((b) => JSON.stringify(b.levels));
+
+test('parentPool: the elite first, then the best of the generation, up to K', async () => {
+  const { parentPool } = await import('../src/evolution.js');
+  const [elite, b1, b2, b3] = brainsFrom(1, 2, 3, 4);
+  const brains = [elite, b1, b2, b3];
+  const fitness = [500, 900, 100, 700];
+  assert.deepEqual(parentPool({ elite, brains, fitness, k: 3 }), [elite, b1, b3]);
+  assert.deepEqual(parentPool({ elite, brains, fitness, k: 1 }), [elite]);
+  assert.deepEqual(parentPool({ elite, brains, fitness, k: 10 }), [elite, b1, b3, b2]);
+  assert.deepEqual(parentPool({ elite: null, brains, fitness, k: 2 }), [b1, b3], 'first generation: no elite yet');
+  assert.deepEqual(parentPool({ elite, brains, fitness: [500, 500, 100, 700], k: 3 }), [elite, b3, b1], 'ties keep car order');
+});
+
+test('parentPool: a copy of the elite (car 0 when the record was not matched) is not a second parent', async () => {
+  const { parentPool } = await import('../src/evolution.js');
+  const [elite, b1, b2] = brainsFrom(1, 2, 3);
+  const brains = [NeuralNetwork.clone(elite), b1, b2];
+  const pool = parentPool({ elite, brains, fitness: [800, 300, 600], k: 3 });
+  assert.deepEqual(pool, [elite, b2, b1]);
+  assert.equal(pool[0], elite);
+});
+
+test('with one parent, createPopulation is exactly the old single-parent algorithm', () => {
+  const [brain] = brainsFrom(7);
+  const old = createPopulation({ brain, population: 12, mutation: 0.2, randomShare: 0.2, rng: mulberry32(9) });
+  for (const crossover of [false, true]) {
+    const now = createPopulation({ brain, parents: [brain], crossover, population: 12, mutation: 0.2, randomShare: 0.2, rng: mulberry32(9) });
+    assert.deepEqual(weightsOf(now), weightsOf(old), `crossover ${crossover}`);
+  }
+});
+
+test('with several parents, every child comes from one of them (no crossover)', () => {
+  const parents = brainsFrom(1, 2, 3);
+  const brains = createPopulation({ brain: parents[0], parents, population: 40, mutation: 0, rng: mulberry32(4) });
+  const allowed = new Set(weightsOf(parents));
+  assert.equal(JSON.stringify(brains[0].levels), JSON.stringify(parents[0].levels), 'elite first, unchanged');
+  assert.ok(weightsOf(brains).every((w) => allowed.has(w)));
+  assert.ok(new Set(weightsOf(brains)).size > 1, 'more than one parent is used');
+});
+
+test('with crossover, children mix the values of their parents', () => {
+  const parents = brainsFrom(1, 2);
+  const brains = createPopulation({ brain: parents[0], parents, crossover: true, population: 20, mutation: 0, rng: mulberry32(5) });
+  const values = (b) => b.levels.flatMap((l) => [...l.biases, ...l.weights.flat()]);
+  const [pa, pb] = parents.map(values);
+  const mixed = brains.slice(1).filter((child) => {
+    const v = values(child);
+    assert.ok(v.every((x, i) => x === pa[i] || x === pb[i]), 'every value from a parent');
+    return v.some((x, i) => x !== pa[i]) && v.some((x, i) => x !== pb[i]);
+  });
+  assert.ok(mixed.length > 0, 'some children are a mix of both parents');
+});
+
+test('the trainer with K = 1 gives exactly the same training as before', () => {
+  const run = (extra) => {
+    const reports = [];
+    train({ population: 20, mutation: 0.15, seed: 7834, generations: 4, rng: mulberry32(3), onGeneration: (r) => reports.push(r.best), ...extra });
+    return reports;
+  };
+  // Recorded with the one-parent trainer before top-K existed (commit 393fc85).
+  const before = [602.7247616250327, 657.7003341522378, 927.3499999999999, 927.5417813581937];
+  assert.deepEqual(run({ parents: 1, crossover: false }), before);
+  assert.deepEqual(run({ parents: 1, crossover: true }), before, 'crossover needs two parents, so it changes nothing');
+});
+
+test('with top-K and crossover, the record still never goes down', () => {
+  const records = [];
+  train({ population: 20, mutation: 0.15, seed: 7834, generations: 6, parents: 5, crossover: true, rng: mulberry32(8), onGeneration: (r) => records.push(r.record) });
+  for (let i = 1; i < records.length; i++) assert.ok(records[i] >= records[i - 1], `generation ${i + 1}`);
+});

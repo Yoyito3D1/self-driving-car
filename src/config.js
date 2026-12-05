@@ -40,3 +40,11 @@ export const MUTATION_BOOST = 1.5;
 export const MUTATION_MAX = 0.5;
 /** Share of each generation that is brand-new random brains. */
 export const RANDOM_SHARE = 0.05;
+/**
+ * Parents of the next generation: the record holder plus the generation's best other brains, up to PARENTS.
+ * With CROSSOVER, a child mixes the weights of two of them. 1 parent = the classic one-parent algorithm.
+ * 5 with crossover cleared the training track in 16 of 32 runs against 7 of 32, and generalised better (issue #9).
+ * More parents without crossover did not help, and 10 with crossover was worse.
+ */
+export const PARENTS = 5;
+export const CROSSOVER = true;

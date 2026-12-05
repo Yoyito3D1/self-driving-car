@@ -32,7 +32,7 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Persistence**: the best brain, generation and track are saved in `localStorage`.
 - **Export / import**: download the saved brain as a JSON file and load it back, here or in another browser. It is the
   same format `npm run train` writes, so brains trained from the command line can be watched in the page.
-- **Tunable**: population size, mutation rate and simulation speed (up to 10×).
+- **Tunable**: population size, mutation rate, number of parents (top K), crossover and simulation speed (up to 10×).
 - **Headless training** from the command line, as fast as the CPU allows, on one or several tracks per generation.
 - **Generalisation benchmark** on 50 held-out tracks that training never sees.
 - **Unit tests** for the geometry, the network, the traffic generator, the simulation rules and the trainer, using Node's built-in test runner.
@@ -50,8 +50,9 @@ network, mutation, and the canvas rendering of both the road and the network.
 2. **Brain**: a feed-forward network turns the 6 inputs into 4 on/off controls: accelerate, turn left, turn right,
    brake/reverse.
 3. **Evolution**: each generation, N cars drive the same traffic. Fitness is the distance travelled. The best brain is
-   saved, and the next generation is made of mutated copies of it (every weight is pulled towards a random value by
-   the mutation rate), plus one unmutated copy and 5% brand-new random brains that keep some variety.
+   saved, and the next generation is bred from it and the 4 next-best cars: each child takes every weight from one of
+   two of these parents (crossover), then is mutated (every weight is pulled towards a random value by the mutation
+   rate). One unmutated copy of the best brain always drives too, and 5% brand-new random brains keep some variety.
    Optionally, the mutation rate rises while the record stops improving.
 
 No gradients and no training data: driving behaviour emerges from selection alone.
@@ -94,6 +95,18 @@ runs each ([#3](https://github.com/Yoyito3D1/self-driving-car/issues/3)):
 Random newcomers help a little and cost nothing, so they are on by default. A rising mutation rate gets stuck runs
 further on their own track but produces brains that generalise worse, so it is opt-in. Getting stuck early is still
 common: 5 of the 6 fresh runs trained for the demo brain never got going.
+
+**Breeding from more than one parent.** Copying only the single best car throws away everything the runners-up found.
+Now children come from the best 5 cars, and crossover mixes two of them weight by weight. Measured over 32 runs on two
+training tracks ([#9](https://github.com/Yoyito3D1/self-driving-car/issues/9)):
+
+| Parents | Runs that cleared their track | Unseen tracks cleared (average) |
+| --- | --- | --- |
+| Best car only | 7/32 | 13% |
+| Best 5, with crossover | 16/32 | 22% |
+
+More parents *without* crossover did not help, and 10 parents with crossover was worse than 1: the extra parents are
+mostly cars that crashed early. So the default is 5 with crossover; both can be changed in the page and the trainer.
 
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
@@ -169,11 +182,11 @@ The live demo starts from `brains/pretrained.json`. It was trained headless, ran
 and moving to new tracks each time it cleared a set:
 
 ```bash
-npm run train -- --tracks-per-gen 5 --generations 100 --seed 7834 --rng 2 --random-share 0 --out brains/run1.json
-npm run train -- --tracks-per-gen 5 --tracks 1000 --generations 150 --seed 2000 --rng 22 --resume brains/run1.json --out brains/run2.json
+npm run train -- --tracks-per-gen 5 --generations 100 --seed 7834 --rng 2 --random-share 0 --parents 1 --out brains/run1.json
+npm run train -- --tracks-per-gen 5 --tracks 1000 --generations 150 --seed 2000 --rng 22 --parents 1 --resume brains/run1.json --out brains/run2.json
 ```
 
-250 generations × 150 cars in about 12 minutes (the first 100 ran before random newcomers existed, hence `--random-share 0`). It was the best of 9 candidates on the benchmark: **39 of 50 unseen tracks
+250 generations × 150 cars in about 12 minutes (it predates random newcomers and multiple parents, hence `--random-share 0` for the first 100 and `--parents 1`). It was the best of 9 candidates on the benchmark: **39 of 50 unseen tracks
 cleared (78%), 89% of traffic overtaken**. A test re-runs that benchmark, so any change to the physics, sensors or traffic
 that breaks the demo brain fails CI. "Load pre-trained" in the page brings it back; "Reset brain" starts from random brains.
 
@@ -196,13 +209,14 @@ index.html            Page layout and controls
 css/style.css         Styles (dark theme, responsive)
 src/
   simulation.js       One run of the world: traffic, cars, stall rules, elitism (no browser code)
+  evolution.js        The genetic algorithm: elitism, parents (top K), next generation, adaptive mutation
   trainer.js          Generations back to back, for headless training (one or several tracks per generation)
   benchmark.js        Scores a brain on 50 held-out tracks
   config.js           All tunables
   main.js             Page: rendering, camera, UI, generations, saving
   car.js              Car physics, collisions, drawing; connects sensor → brain → controls
   sensor.js           Ray casting and readings
-  network.js          Neural network: feed-forward, mutation, clone, (de)serialisation
+  network.js          Neural network: feed-forward, mutation, crossover, clone, (de)serialisation
   road.js             Lanes and borders
   traffic.js          Seeded PRNG and deterministic traffic layout
   controls.js         Keyboard / dummy / AI controls
@@ -219,7 +233,7 @@ scripts/benchmark.js  Generalisation benchmark (npm run benchmark)
 
 ## Roadmap
 
-What's planned next (crossover, curved roads, lane-changing traffic and more) is tracked in the
+What's planned next (smoother driving, curved roads, lane-changing traffic and more) is tracked in the
 [roadmap issue](https://github.com/Yoyito3D1/self-driving-car/issues/17).
 
 ## Credits
