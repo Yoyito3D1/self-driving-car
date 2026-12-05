@@ -25,7 +25,7 @@ const PRETRAINED_URL = new URL('../brains/pretrained.json', import.meta.url); //
 const HINTS = {
   train: 'Each generation drives mutated copies of the best brain so far. The best car is saved automatically.',
   demo: 'The best brain so far drives alone (on a first visit: a brain pre-trained on many tracks). Nothing is learned here.',
-  drive: 'Drive with the arrow keys or WASD. The network shows what the AI would do in your place.',
+  drive: 'Drive with the arrow keys or WASD (on a touch screen, the buttons on the road). The network shows what the AI would do in your place.',
 };
 
 // ---------------------------------------------------------------- state

@@ -24,6 +24,16 @@
     <section class="road-wrap" aria-label="Road">
       <canvas id="roadCanvas"></canvas>
       <div id="banner" class="banner" role="status" hidden></div>
+      <div class="touchpad" role="group" aria-label="Touch controls">
+        <div>
+          <button type="button" tabindex="-1" data-control="left" aria-label="Steer left">←</button>
+          <button type="button" tabindex="-1" data-control="right" aria-label="Steer right">→</button>
+        </div>
+        <div>
+          <button type="button" tabindex="-1" data-control="reverse" aria-label="Brake or reverse">↓</button>
+          <button type="button" tabindex="-1" data-control="forward" aria-label="Accelerate">↑</button>
+        </div>
+      </div>
     </section>
 
     <aside class="panel">

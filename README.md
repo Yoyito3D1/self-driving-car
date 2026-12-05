@@ -19,7 +19,7 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Drives on the first visit**: the demo opens with a brain pre-trained on many tracks, which clears 78% of
   tracks it has never seen.
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
-  (keyboard, while the network panel shows what the AI would do in your place).
+  (keyboard, or on-screen buttons on phones, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
 - **Progress chart**: best and average distance of every training generation (the last 200), with the generations that
   cleared the track marked. Hover it for the numbers. It is saved with the brain.
@@ -182,6 +182,7 @@ that breaks the demo brain fails CI. "Load pre-trained" in the page brings it ba
 | Key | Action |
 | --- | --- |
 | Arrows / WASD | Drive (in *Drive yourself* mode) |
+| On-screen ← → ↓ ↑ | Drive on a touch screen (hold two at once to steer while accelerating) |
 | `P` | Pause / resume |
 | `R` | Restart the current run |
 

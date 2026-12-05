@@ -90,7 +90,7 @@ body {
 }
 .stats div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
 .stats dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
-.stats dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- progress chart */
 .chart { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
@@ -156,6 +156,28 @@ button.danger:hover { border-color: var(--danger); color: var(--danger); }
 .about summary { cursor: pointer; font-weight: 600; }
 .about p { color: var(--muted); margin: 8px 0 0; }
 
+/* ---------- touch controls (Drive yourself on touch screens) */
+.touchpad {
+  display: none;
+  position: absolute; left: 8px; right: 8px; bottom: 12px;
+  justify-content: space-between;
+  touch-action: none;
+}
+.touchpad > div { display: flex; gap: 8px; touch-action: none; }
+.touchpad button {
+  width: 50px; height: 50px; padding: 0; border-radius: 50%;
+  font-size: 22px; line-height: 1;
+  background: rgba(23, 34, 58, 0.8);
+  touch-action: none; /* no scrolling or zooming while a finger is on a button */
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.touchpad button.pressed { background: var(--accent); color: #04121a; border-color: var(--accent); }
+/* Any touch screen, touch laptops included. While driving, the road doesn't scroll or zoom the page either. */
+@media (any-pointer: coarse) {
+  body[data-mode="drive"] .touchpad { display: flex; }
+  body[data-mode="drive"] .road-wrap { touch-action: none; }
+}
+
 /* ---------- mode-specific visibility */
 body:not([data-mode="train"]) .train-only { display: none; }
 body[data-mode="drive"] .no-drive { display: none; }
@@ -166,4 +188,6 @@ body[data-mode="drive"] .no-drive { display: none; }
   .layout { grid-template-columns: 1fr; justify-items: center; }
   .road-wrap { height: 62vh; }
   .panel { width: 100%; max-width: 420px; overflow: visible; }
+  .stats div { padding: 8px; }
+  .stats dd { font-size: 14px; }
 }
