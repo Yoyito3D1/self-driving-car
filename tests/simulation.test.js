@@ -65,3 +65,11 @@ test('chooseParent keeps the old brain when the new best is worse', () => {
   assert.equal(chooseParent(old, better).record, 800);
   assert.equal(chooseParent({ brain: null, record: 0 }, worse).brain, worse.brain);
 });
+
+test('a training run can be given its population of brains', () => {
+  const brains = [new NeuralNetwork(BRAIN_SHAPE, mulberry32(1)), new NeuralNetwork(BRAIN_SHAPE, mulberry32(2))];
+  const sim = new Simulation({ trackSeed: SEED, brains });
+  assert.equal(sim.cars.length, 2);
+  assert.equal(sim.cars[0].brain, brains[0]);
+  assert.equal(sim.cars[1].brain, brains[1]);
+});

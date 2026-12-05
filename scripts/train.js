@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import { train } from '../src/trainer.js';
 import { parseState, serializeState } from '../src/storage.js';
 import { mulberry32 } from '../src/traffic.js';
-import { PX_PER_METRE } from '../src/config.js';
+import { HELD_OUT_SEED_START, PX_PER_METRE } from '../src/config.js';
 
 const HELP = `Train the self-driving car without a browser.
 
@@ -17,14 +17,17 @@ Usage: npm run train -- [options]
   --population <n>    cars per generation (default 150)
   --mutation <x>      mutation rate, 0 to 1 (default 0.15)
   --seed <n>          first track seed (default: from --resume, else random)
-  --tracks <n>        stop after clearing this many tracks; each cleared track
-                      moves on to seed + 1 (default 1)
+  --tracks <n>        stop after clearing this many tracks in total (default 1)
+  --tracks-per-gen <n>  drive every generation on n tracks (seed, seed + 1, …)
+                      and rank brains by average distance; slower, but brains
+                      learn to drive instead of memorising one track (default 1)
   --out <file>        where to write the best brain (default brains/best.json)
   --resume <file>     continue from a brain file written by this command
   --rng <n>           seed for mutations, to make the whole run reproducible
   -h, --help          show this help
 
-The brain file is written after every generation, so Ctrl+C keeps progress.`;
+The brain file is written after every generation, so Ctrl+C keeps progress.
+Seeds from ${HELD_OUT_SEED_START} up are kept for npm run benchmark and can't be used here.`;
 
 function fail(message) {
   console.error(`Error: ${message}\n\nRun "npm run train -- --help" for usage.`);
@@ -41,6 +44,7 @@ function readArgs() {
         mutation: { type: 'string', default: '0.15' },
         seed: { type: 'string' },
         tracks: { type: 'string', default: '1' },
+        'tracks-per-gen': { type: 'string', default: '1' },
         out: { type: 'string', default: 'brains/best.json' },
         resume: { type: 'string' },
         rng: { type: 'string' },
@@ -67,8 +71,9 @@ function readArgs() {
     generations: int('generations', 1, 100000),
     population: int('population', 1, 5000),
     mutation,
-    seed: values.seed === undefined ? undefined : int('seed', 0, 2 ** 32 - 1),
+    seed: values.seed === undefined ? undefined : int('seed', 0, HELD_OUT_SEED_START - 1),
     tracks: int('tracks', 1, 1000),
+    tracksPerGeneration: int('tracks-per-gen', 1, 100),
     out: values.out,
     resume: values.resume,
     rngSeed: values.rng === undefined ? undefined : int('rng', 0, 2 ** 32 - 1),
@@ -94,19 +99,22 @@ mkdirSync(dirname(args.out), { recursive: true });
 
 console.log(
   `Training: ${args.generations} generations × ${args.population} cars, mutation ${args.mutation}, ` +
-    `track seed ${seed}, ${args.tracks} track(s)` +
+    `track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
     (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
     ` → ${args.out}`,
 );
 
 const started = Date.now();
 let lap = started;
-const result = train({
+let result;
+try {
+  result = train({
   generations: args.generations,
   population: args.population,
   mutation: args.mutation,
   seed,
   tracks: args.tracks,
+  tracksPerGeneration: args.tracksPerGeneration,
   brain: resumed?.brain ?? null,
   record: resumed && seed === resumed.trackSeed ? resumed.fitness : 0,
   startGeneration: resumed ? resumed.generation : 1,
@@ -116,7 +124,7 @@ const result = train({
     console.log(
       [
         `gen ${String(report.generation).padStart(4)}`,
-        `track ${report.trackSeed}`,
+        report.seeds.length > 1 ? `tracks ${report.seeds[0]}–${report.seeds.at(-1)}` : `track ${report.trackSeed}`,
         `best ${metres(report.best).padStart(7)}`,
         `record ${metres(report.record).padStart(7)}`,
         `overtaken ${String(report.overtaken).padStart(2)}/${report.traffic}`,
@@ -137,7 +145,10 @@ const result = train({
       }),
     );
   },
-});
+  });
+} catch (error) {
+  fail(error.message);
+}
 
 const total = ((Date.now() - started) / 1000).toFixed(1);
 console.log(

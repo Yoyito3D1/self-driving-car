@@ -8,17 +8,19 @@ Vanilla JavaScript, live at https://yoyito3d1.github.io/self-driving-car/. The p
 - `npm start`: local server at http://localhost:8080 (ES modules don't load from `file://`)
 - `npm test`: all tests (Node 22+, built-in `node:test`, no dependencies)
 - `npm run train -- --help`: headless trainer; writes brains to `brains/` (git-ignored except `brains/pretrained.json`)
+- `npm run benchmark -- --brain <file>`: score a brain on the 50 held-out tracks
 
 ## Rules
 
-These are enforced by tests in `tests/architecture.test.js` and `tests/simulation.test.js`. Don't weaken a test to make a change pass.
+These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.test.js` and `tests/benchmark.test.js`. Don't weaken a test to make a change pass.
 
 1. **Zero runtime dependencies, no build step.** Plain ES modules served as-is. No frameworks, no bundler, no npm packages in `dependencies`.
-2. **The core never touches the browser.** `simulation`, `trainer`, `config`, `car`, `sensor`, `network`, `road`, `traffic` and `utils` must not use `document`, `window`, `localStorage` or `requestAnimationFrame`, so they run in Node. Browser code lives only in `main.js` (UI, rendering, timers), `storage.js` and `controls.js`. Drawing methods take a canvas context as an argument.
+2. **The core never touches the browser.** `simulation`, `trainer`, `benchmark`, `config`, `car`, `sensor`, `network`, `road`, `traffic` and `utils` must not use `document`, `window`, `localStorage` or `requestAnimationFrame`, so they run in Node. Browser code lives only in `main.js` (UI, rendering, timers), `storage.js` and `controls.js`. Drawing methods take a canvas context as an argument.
 3. **Deterministic.** The same track seed gives the same traffic; the same brain on the same seed gives the same fitness. Randomness goes through an injectable `rng` (default `Math.random`); tests use `mulberry32(seed)`. No `Math.random` inside the simulation step.
 4. **Elitism never loses progress.** In training, car 0 drives the parent brain unchanged and is never dropped as a straggler. `chooseParent` only replaces the parent when the new best matches or beats the record.
 5. **Relative URLs only.** The site is served from the `/self-driving-car/` subpath on GitHub Pages.
 6. **Saved brains never crash the page.** `localStorage` data and brain files share one format (`serializeState` / `parseState` in `storage.js`) and are validated (`NeuralNetwork.fromJSON`, shape check against `BRAIN_SHAPE`). If the format changes, bump the storage key.
+7. **Held-out tracks stay held out.** Seeds from `HELD_OUT_SEED_START` (1e9) up belong to the benchmark; the trainer throws if asked to train on one, and the page only picks random seeds below 1e9.
 
 ## How to work
 
@@ -30,7 +32,8 @@ These are enforced by tests in `tests/architecture.test.js` and `tests/simulatio
 ## Map
 
 - `src/simulation.js`: one run of the world (traffic, cars, stall and straggler rules, leader, end of run) and `chooseParent`
-- `src/trainer.js`: generations back to back for headless training; `scripts/train.js` is its command line
+- `src/trainer.js`: generations back to back for headless training (one or several tracks per generation); `scripts/train.js` is its command line
+- `src/benchmark.js`: held-out seeds and the generalisation score; `scripts/benchmark.js` is its command line
 - `src/car.js`: physics, collisions, sensor → brain → controls, drawing
 - `src/network.js`: feed-forward network, mutation, clone, JSON
 - `src/sensor.js`, `src/road.js`, `src/traffic.js` (seeded layout), `src/utils.js` (geometry)

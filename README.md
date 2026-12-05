@@ -21,7 +21,8 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Curriculum**: once a track is cleared, the brain can move to a new random track, to check it generalises.
 - **Persistence**: the best brain, generation and track are saved in `localStorage`.
 - **Tunable**: population size, mutation rate and simulation speed (up to 10×).
-- **Headless training** from the command line, as fast as the CPU allows.
+- **Headless training** from the command line, as fast as the CPU allows, on one or several tracks per generation.
+- **Generalisation benchmark** on 50 held-out tracks that training never sees.
 - **Unit tests** for the geometry, the network, the traffic generator, the simulation rules and the trainer, using Node's built-in test runner.
 
 ## How it works
@@ -60,12 +61,32 @@ Training in the browser is capped by the screen's frame rate. In Node it runs as
 npm run train -- --generations 50                     # random start, writes brains/best.json
 npm run train -- --generations 50 --resume brains/best.json   # keep going
 npm run train -- --tracks 5 --generations 500         # clear 5 different tracks in a row
+npm run train -- --tracks-per-gen 5                   # rank brains by their average over 5 tracks
 npm run train -- --help                               # all options
 ```
 
 Each generation prints one line (best distance, record, cars overtaken, time). The brain file is written after every
 generation in the same format the page saves, so Ctrl+C never loses progress. Add `--rng <n>` for a fully reproducible
 run.
+
+### Measure generalisation
+
+A brain trained on one track might just memorise it. The benchmark drives a brain alone on 50 fixed tracks that
+training is never allowed to use (their seeds are held out), and reports how many it clears:
+
+```bash
+npm run benchmark -- --brain brains/best.json             # add --verbose for one line per track
+```
+
+First results (100 generations × 150 cars each, scored on the 50 unseen tracks):
+
+| Training | Run 1 | Run 2 |
+| --- | --- | --- |
+| 1 track per generation | 0% cleared (stuck early) | 48% cleared |
+| 5 tracks per generation | 6% cleared (stuck early) | 78% cleared |
+
+When training gets going, ranking brains on several tracks generalises better. But half the runs got stuck early
+whichever way they trained, which is the plateau problem tracked in issue #3.
 
 Run the tests (Node 22+):
 
@@ -91,7 +112,8 @@ index.html            Page layout and controls
 css/style.css         Styles (dark theme, responsive)
 src/
   simulation.js       One run of the world: traffic, cars, stall rules, elitism (no browser code)
-  trainer.js          Generations back to back, for headless training
+  trainer.js          Generations back to back, for headless training (one or several tracks per generation)
+  benchmark.js        Scores a brain on 50 held-out tracks
   config.js           All tunables
   main.js             Page: rendering, camera, UI, generations, saving
   car.js              Car physics, collisions, drawing; connects sensor → brain → controls
@@ -106,6 +128,7 @@ src/
 tests/                Unit tests (node:test)
 scripts/serve.js      Tiny static server for local development
 scripts/train.js      Command-line trainer (npm run train)
+scripts/benchmark.js  Generalisation benchmark (npm run benchmark)
 ```
 
 ## Ideas for next steps

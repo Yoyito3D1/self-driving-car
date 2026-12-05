@@ -26,7 +26,8 @@ export const createRoad = () => new Road(ROAD_WIDTH / 2, ROAD_WIDTH * 0.9, LANES
 /**
  * Modes:
  *  - 'train': `population` cars; car 0 drives `brain` unchanged (elitism), the others drive mutated copies.
- *             With no brain, every car gets a random one.
+ *             With no brain, every car gets a random one. Or pass `brains` (from createPopulation) to choose
+ *             the exact population, e.g. to drive the same brains on several tracks; `elite` marks car 0.
  *  - 'demo' : one AI car driving `brain`.
  *  - 'drive': one keyboard car (browser only); its brain still runs, to show what the AI would do.
  */
@@ -37,6 +38,8 @@ export class Simulation {
     mutation = 0.15,
     trackSeed = 1,
     brain = null,
+    brains = null,
+    elite = false,
     rows = TRAFFIC_ROWS,
     rng = Math.random,
   } = {}) {
@@ -54,7 +57,7 @@ export class Simulation {
     );
     this.lastTraffic = this.traffic.reduce((a, b) => (b.y < a.y ? b : a));
 
-    this.cars = this.#createCars({ population, mutation, brain, rng });
+    this.cars = this.#createCars({ population, mutation, brain, brains, elite, rng });
     for (const car of this.cars) {
       car.bestGain = 0;
       car.stall = 0;
@@ -67,7 +70,7 @@ export class Simulation {
     this.leader = this.cars[0];
   }
 
-  #createCars({ population, mutation, brain, rng }) {
+  #createCars({ population, mutation, brain, brains, elite, rng }) {
     const x = this.road.getLaneCenter(Math.floor(LANES / 2));
     const make = (type, carBrain, color) =>
       new Car(x, START_Y, CAR_W, CAR_H, { type, maxSpeed: AI_SPEED, brain: carBrain, color });
@@ -76,12 +79,9 @@ export class Simulation {
     if (this.mode === 'drive') return [make('keys', copy(), '#f472b6')];
     if (this.mode === 'demo') return [make('ai', copy(), '#22d3ee')];
 
-    const cars = Array.from({ length: population }, (_, i) => {
-      const carBrain = copy();
-      if (brain && i > 0) NeuralNetwork.mutate(carBrain, mutation, rng);
-      return make('ai', carBrain);
-    });
-    cars[0].isElite = Boolean(brain);
+    const generation = brains ?? createPopulation({ brain, population, mutation, rng });
+    const cars = generation.map((carBrain) => make('ai', carBrain));
+    cars[0].isElite = brains ? elite : Boolean(brain);
     return cars;
   }
 
@@ -99,9 +99,14 @@ export class Simulation {
     if (this.mode !== 'drive') this.#dropStalledCars();
     if (this.mode === 'train') this.#dropStragglers();
 
-    this.cleared = this.cars.some((c) => !c.damaged && c.y < this.lastTraffic.y - CLEAR_MARGIN);
+    this.cleared = this.cars.some((c) => this.hasCleared(c));
     this.finished = this.cleared || this.frame >= MAX_FRAMES || this.cars.every((c) => c.damaged);
     return this.finished;
+  }
+
+  /** True if `car` made it past the last traffic car. */
+  hasCleared(car) {
+    return !car.damaged && car.y < this.lastTraffic.y - CLEAR_MARGIN;
   }
 
   bestCar() {
@@ -151,6 +156,19 @@ export class Simulation {
       if (!car.damaged && !car.isElite && car.y - this.leader.y > BEHIND_LIMIT) car.kill('behind');
     }
   }
+}
+
+/**
+ * The brains for one training generation: an unchanged copy of `brain` first (elitism),
+ * then mutated copies. With no brain, every one is random.
+ */
+export function createPopulation({ brain = null, population = 150, mutation = 0.15, rng = Math.random } = {}) {
+  return Array.from({ length: population }, (_, i) => {
+    if (!brain) return new NeuralNetwork(BRAIN_SHAPE, rng);
+    const copy = NeuralNetwork.clone(brain);
+    if (i > 0) NeuralNetwork.mutate(copy, mutation, rng);
+    return copy;
+  });
 }
 
 /**

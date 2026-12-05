@@ -23,3 +23,10 @@ export const CLEAR_MARGIN = 200;
 export const MAX_FRAMES = 20000;
 
 export const PX_PER_METRE = 10;
+
+/**
+ * Track seeds from here up are held out for the benchmark and never used for training.
+ * Training and the page pick random seeds below this.
+ */
+export const HELD_OUT_SEED_START = 1_000_000_000;
+export const BENCHMARK_TRACKS = 50;
