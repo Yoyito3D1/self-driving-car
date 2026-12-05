@@ -5,7 +5,8 @@ import { clamp, polysIntersect } from './utils.js';
 import { ARCHITECTURE_LIMITS, HIDDEN_LAYERS, RAY_LENGTH, RAY_SPREAD, SENSOR_RAYS } from './config.js';
 
 /**
- * The car's sensors and network: { rays, rayLength (px), raySpread (degrees), hidden (neurons per hidden layer) }.
+ * The car's sensors and network: { rays, rayLength (px), raySpread (degrees), hidden (neurons per hidden layer) },
+ * and optionally motion: true, which adds how fast each reading is closing in as a second input per ray (issue #18).
  * It is saved with the brain, because ray length and spread don't show in the brain's shape.
  */
 export const DEFAULT_ARCHITECTURE = Object.freeze({
@@ -15,8 +16,11 @@ export const DEFAULT_ARCHITECTURE = Object.freeze({
   hidden: Object.freeze([...HIDDEN_LAYERS]),
 });
 
-/** Network layer sizes: one input per ray + current speed, the hidden layers, then 4 outputs (↑ ← → ↓). */
-export const brainShape = ({ rays, hidden }) => [rays + 1, ...hidden, 4];
+/**
+ * Network layer sizes: one input per ray (two with motion) + current speed, the hidden layers, then 4 outputs
+ * (↑ ← → ↓).
+ */
+export const brainShape = ({ rays, hidden, motion }) => [rays * (motion ? 2 : 1) + 1, ...hidden, 4];
 
 /** The default network. */
 export const BRAIN_SHAPE = brainShape(DEFAULT_ARCHITECTURE);
@@ -32,7 +36,7 @@ const wholeWithin = (value, range) => Number.isInteger(value) && within(value, r
 /** A valid architecture (a plain copy) from saved or typed data, or null if anything is off. */
 export function parseArchitecture(data) {
   if (!data || typeof data !== 'object') return null;
-  const { rays, rayLength, raySpread, hidden } = data;
+  const { rays, rayLength, raySpread, hidden, motion = false } = data;
   const L = ARCHITECTURE_LIMITS;
   const ok =
     wholeWithin(rays, L.rays) &&
@@ -40,8 +44,23 @@ export function parseArchitecture(data) {
     within(raySpread, L.raySpread) &&
     Array.isArray(hidden) &&
     wholeWithin(hidden.length, L.hiddenLayers) &&
-    hidden.every((n) => wholeWithin(n, L.hiddenSize));
-  return ok ? { rays, rayLength, raySpread, hidden: [...hidden] } : null;
+    hidden.every((n) => wholeWithin(n, L.hiddenSize)) &&
+    typeof motion === 'boolean';
+  if (!ok) return null;
+  return { rays, rayLength, raySpread, hidden: [...hidden], ...(motion && { motion: true }) };
+}
+
+/**
+ * How fast each sensor reading is closing in: the change in closeness (1 - offset along the ray) since the last
+ * frame, times `scale`, capped at ±1. Positive: getting closer. A ray without a hit in either frame gives 0, so
+ * an obstacle appearing at the end of a ray doesn't look like a sudden jump. `previous` is null on the first frame.
+ */
+export function motionInputs(previous, current, scale) {
+  return current.map((now, i) => {
+    const before = previous?.[i];
+    if (now === null || before === null || before === undefined) return 0;
+    return clamp((now - before) * scale, -1, 1);
+  });
 }
 
 /** Hidden layer sizes typed by a visitor, like "6" or "8, 6"; null if they aren't valid. */
@@ -86,6 +105,9 @@ export class Car {
     this.damaged = false;
     this.deathReason = null;
     this.outputs = [0, 0, 0, 0];
+    this.inputs = []; // what the brain saw last frame
+    this.motion = Boolean(architecture.motion);
+    this.closeness = null; // last frame's readings, for the motion inputs
 
     if (type !== 'dummy') {
       this.sensor = new Sensor(this, {
@@ -120,8 +142,13 @@ export class Car {
 
     if (this.sensor) {
       this.sensor.update(borders, traffic);
-      const distances = this.sensor.readings.map((hit) => (hit ? 1 - hit.offset : 0));
-      this.outputs = NeuralNetwork.feedForward([...distances, this.speed / this.maxSpeed], this.brain);
+      const closeness = this.sensor.readings.map((hit) => (hit ? 1 - hit.offset : null));
+      const distances = closeness.map((c) => c ?? 0);
+      // Closing speed in units of the car's top speed: px per frame along the ray / maxSpeed.
+      const closing = this.motion ? motionInputs(this.closeness, closeness, this.sensor.rayLength / this.maxSpeed) : [];
+      this.closeness = closeness;
+      this.inputs = [...distances, ...closing, this.speed / this.maxSpeed];
+      this.outputs = NeuralNetwork.feedForward(this.inputs, this.brain);
 
       if (this.type === 'ai') {
         const [forward, left, right, reverse] = this.outputs;

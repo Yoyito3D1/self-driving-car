@@ -18,8 +18,11 @@ import {
 import { CROSSOVER, FITNESS, PARENTS, PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH, TRAFFIC } from './config.js';
 import { clamp, lerp } from './utils.js';
 
-/** s1 … sN for the rays, then v for speed. */
-const inputLabels = (inputs) => [...Array.from({ length: inputs - 1 }, (_, i) => `s${i + 1}`), 'v'];
+/** s1 … sN for the rays, Δ1 … ΔN for how fast they close in (with motion), then v for speed. */
+const inputLabels = ({ rays, motion }) => {
+  const rayLabels = (prefix) => Array.from({ length: rays }, (_, i) => `${prefix}${i + 1}`);
+  return [...rayLabels('s'), ...(motion ? rayLabels('Δ') : []), 'v'];
+};
 const OUTPUT_LABELS = ['↑', '←', '→', '↓'];
 const PRETRAINED_URL = new URL('../brains/pretrained.json', import.meta.url); // relative: works under any subpath
 const HINTS = {
@@ -304,7 +307,7 @@ function draw() {
 
   netCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
   drawNetwork(netCtx, leader.brain, netCanvas.width / ratio, netCanvas.height / ratio, {
-    inputLabels: inputLabels(leader.brain.levels[0].inputs.length),
+    inputLabels: inputLabels(app.run.architecture),
     outputLabels: OUTPUT_LABELS,
   });
 }
@@ -419,6 +422,7 @@ function setPaused(paused) {
 
 // ---------------------------------------------------------------- sensors and network
 const archInputs = () => ({ rays: $('archRays'), length: $('archLength'), spread: $('archSpread'), hidden: $('archHidden') });
+const motionBox = () => $('archMotion');
 
 /** Fills the "Sensors and network" form and the network caption from the current architecture. */
 function showArchitecture() {
@@ -428,7 +432,9 @@ function showArchitecture() {
   f.length.value = a.rayLength;
   f.spread.value = a.raySpread;
   f.hidden.value = a.hidden.join(', ');
+  motionBox().checked = Boolean(a.motion);
   $('rayCount').textContent = a.rays;
+  $('motionCaption').hidden = !a.motion;
   checkArchitectureForm();
 }
 
@@ -441,6 +447,7 @@ function checkArchitectureForm() {
     rayLength: Number(f.length.value),
     raySpread: Number(f.spread.value),
     hidden: hidden ?? [],
+    motion: motionBox().checked,
   };
   const architecture = hidden && parseArchitecture(typed);
   const fieldOk = {
@@ -463,7 +470,7 @@ const sameArchitecture = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function bindArchitectureForm() {
   showArchitecture();
-  for (const input of Object.values(archInputs())) input.addEventListener('input', checkArchitectureForm);
+  for (const input of [...Object.values(archInputs()), motionBox()]) input.addEventListener('input', checkArchitectureForm);
   $('archDefault').addEventListener('click', () => {
     const f = archInputs();
     const d = DEFAULT_ARCHITECTURE;
@@ -471,6 +478,7 @@ function bindArchitectureForm() {
     f.length.value = d.rayLength;
     f.spread.value = d.raySpread;
     f.hidden.value = d.hidden.join(', ');
+    motionBox().checked = false;
     checkArchitectureForm();
   });
   $('archForm').addEventListener('submit', (event) => {

@@ -21,8 +21,8 @@ network, mutation, and the canvas rendering of both the road and the network.
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
   (keyboard, or on-screen buttons on phones, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
-- **Configurable sensors and network**: 3 to 15 rays, their length and spread, and 1 to 3 hidden layers, in the page
-  (*Sensors and network*) or the trainer. The choice is saved, exported and imported with the brain.
+- **Configurable sensors and network**: 3 to 15 rays, their length and spread, 1 to 3 hidden layers, and optionally
+  how fast each ray's reading is closing in, in the page (*Sensors and network*) or the trainer. The choice is saved, exported and imported with the brain.
 - **Progress chart**: best and average distance of every training generation (the last 200), with the generations that
   cleared the track marked. Hover it for the numbers. It is saved with the brain.
 - **Reproducible tracks**: traffic comes from a seeded PRNG, so every car in a generation faces exactly the same road
@@ -170,8 +170,14 @@ Moving traffic is much harder to learn:
 A bigger network (9 rays), gentler traffic, only speeds or only lane changes each cleared 1 to 3 training tracks of 8,
 and ranking brains over 5 tracks per generation (what made calm brains generalise) cleared none. On average they handled
 at most 1% of unseen tracks (the best single brain: 8%). The 3-ray demo brain clears 50 of 50 in calm traffic and 1 of 50 in normal or chaotic.
-The likely reason: the network sees one frame of distances, so it can't tell how fast anything is moving. Calm stays
-the default, and the demo brain stays a calm-traffic brain.
+My first guess was that the network sees one frame of distances, so it can't tell how fast anything is moving. So
+*Sense motion* adds a second input per ray: how fast its reading is closing in
+([#18](https://github.com/Yoyito3D1/self-driving-car/issues/18)). It didn't help: with it, 5 of 12 calm runs cleared
+(6.5% of unseen tracks, against 4 of 12 and 8.2% without) and 0 of 12 in normal or chaotic traffic, with 0% of unseen
+tracks. 300 generations instead of 100 didn't either: 1 run of 6 cleared its normal-traffic track with motion and 1 of 6
+without, none of them cleared an unseen one, and records mostly stalled after the first 50 to 150 generations. So seeing motion wasn't the bottleneck; my guess
+now is the search itself, which keeps finding a brain that knows one track's traffic by heart and then stops improving.
+Calm stays the default, the demo brain stays a calm-traffic brain, and *Sense motion* stays an option, off by default.
 
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
@@ -218,6 +224,7 @@ npm run train -- --tracks-per-gen 5                   # rank brains by their ave
 npm run train -- --fitness smooth                     # penalise zig-zagging and braking
 npm run train -- --rays 9 --spread 120 --hidden 8     # another sensor fan and network
 npm run train -- --traffic chaotic                    # varied speeds and lane changes
+npm run train -- --traffic normal --motion            # also feed each ray's closing speed
 npm run train -- --help                               # all options
 ```
 

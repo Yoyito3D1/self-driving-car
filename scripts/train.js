@@ -40,6 +40,8 @@ Usage: npm run train -- [options]
   --hidden <sizes>    hidden layers, e.g. 6 or 8,6: 1 to 3 layers of 1 to 16
                       neurons (default ${DEFAULT_ARCHITECTURE.hidden.join(',')}). A resumed brain keeps
                       its own sensors and layers
+  --motion            also feed the network how fast each ray's reading is
+                      closing in (a second input per ray; off by default)
   --seed <n>          first track seed (default: from --resume, else random)
   --tracks <n>        stop after clearing this many tracks in total (default 1)
   --tracks-per-gen <n>  drive every generation on n tracks (seed, seed + 1, …)
@@ -77,6 +79,7 @@ function readArgs() {
         'ray-length': { type: 'string' },
         spread: { type: 'string' },
         hidden: { type: 'string' },
+        motion: { type: 'boolean' },
         seed: { type: 'string' },
         tracks: { type: 'string', default: '1' },
         'tracks-per-gen': { type: 'string', default: '1' },
@@ -110,7 +113,7 @@ function readArgs() {
   const randomShare = Number(values['random-share']);
   if (!(randomShare >= 0 && randomShare <= 0.5)) fail('--random-share must be a number from 0 to 0.5');
 
-  const custom = ['rays', 'ray-length', 'spread', 'hidden'].filter((name) => values[name] !== undefined);
+  const custom = ['rays', 'ray-length', 'spread', 'hidden', 'motion'].filter((name) => values[name] !== undefined);
   if (custom.length && values.resume) fail(`--${custom[0]} can't be used with --resume: a resumed brain keeps its own network`);
   let architecture = DEFAULT_ARCHITECTURE;
   if (custom.length) {
@@ -122,6 +125,7 @@ function readArgs() {
       rayLength: number('ray-length', DEFAULT_ARCHITECTURE.rayLength),
       raySpread: number('spread', DEFAULT_ARCHITECTURE.raySpread),
       hidden,
+      motion: Boolean(values.motion),
     });
     if (!architecture) fail('--rays must be 3 to 15, --ray-length 60 to 400 and --spread 10 to 270');
   }
@@ -172,7 +176,7 @@ console.log(
     `${args.adaptive ? ' (adaptive)' : ' (fixed)'}, ${Math.round(args.randomShare * 100)}% random newcomers, ` +
     `${args.parents} parent(s)${args.crossover && args.parents > 1 ? ' with crossover' : ''}, ` +
     `${args.fitness} fitness, ${args.traffic} traffic, network ${brainShape(args.architecture).join('→')}, ${args.architecture.rays} rays ` +
-    `${args.architecture.rayLength} px over ${args.architecture.raySpread}°, track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
+    `${args.architecture.rayLength} px over ${args.architecture.raySpread}°${args.architecture.motion ? ' with motion' : ''}, track seed ${seed}, ${args.tracksPerGeneration} track(s) per generation, stop after ${args.tracks} cleared` +
     (resumed ? `, resuming from ${args.resume} (generation ${resumed.generation})` : '') +
     ` → ${args.out}`,
 );
