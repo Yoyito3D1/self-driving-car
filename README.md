@@ -10,6 +10,9 @@ network, mutation, and the canvas rendering of both the road and the network.
 
 ## Features
 
+- **Drives on the first visit**: the demo opens with a brain pre-trained on many tracks, which clears 78% of
+  tracks it has never seen.
+
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
   (keyboard, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
@@ -90,6 +93,20 @@ When training gets going, ranking brains on several tracks generalises better. B
 whichever way they trained. Issue #3 measured two fixes over 8 runs each: random newcomers helped (3/8 runs cleared
 the track instead of 2/8, 21% of unseen tracks cleared on average instead of 15%), so they are on by default.
 Raising the mutation rate when stuck got stalled runs further, but those brains generalised worse, so it is opt-in.
+
+### Pre-trained brain
+
+The live demo starts from `brains/pretrained.json`. It was trained headless, ranking brains over 5 tracks per generation
+and moving to new tracks each time it cleared a set:
+
+```bash
+npm run train -- --tracks-per-gen 5 --generations 100 --seed 7834 --rng 2 --random-share 0 --out brains/run1.json
+npm run train -- --tracks-per-gen 5 --tracks 1000 --generations 150 --seed 2000 --rng 22 --resume brains/run1.json --out brains/run2.json
+```
+
+250 generations × 150 cars in about 12 minutes (the first 100 ran before random newcomers existed, hence `--random-share 0`). It was the best of 9 candidates on the benchmark: **39 of 50 unseen tracks
+cleared (78%), 89% of traffic overtaken**. A test re-runs that benchmark, so any change to the physics, sensors or traffic
+that breaks the demo brain fails CI. "Load pre-trained" in the page brings it back; "Reset brain" starts from random brains.
 
 Run the tests (Node 22+):
 

@@ -20,3 +20,12 @@ test('package.json has no runtime dependencies', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.deepEqual(Object.keys(pkg.dependencies ?? {}), []);
 });
+
+test('URLs are relative, so the site works under the /self-driving-car/ subpath', () => {
+  const files = ['index.html', ...CORE.map((n) => `src/${n}.js`), 'src/main.js', 'src/storage.js', 'src/visualizer.js'];
+  for (const name of files) {
+    const code = readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+    const absolute = code.match(/(?:fetch\(\s*|new URL\(\s*|(?:src|href)=)['"`]\/(?!\/)/);
+    assert.equal(absolute, null, `${name} uses an absolute path: ${absolute?.[0]}`);
+  }
+});

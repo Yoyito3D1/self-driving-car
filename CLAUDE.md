@@ -12,15 +12,16 @@ Vanilla JavaScript, live at https://yoyito3d1.github.io/self-driving-car/. The p
 
 ## Rules
 
-These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.test.js` and `tests/benchmark.test.js`. Don't weaken a test to make a change pass.
+These are enforced by tests in `tests/architecture.test.js`, `tests/simulation.test.js`, `tests/benchmark.test.js` and `tests/pretrained.test.js`. Don't weaken a test to make a change pass.
 
 1. **Zero runtime dependencies, no build step.** Plain ES modules served as-is. No frameworks, no bundler, no npm packages in `dependencies`.
 2. **The core never touches the browser.** `simulation`, `evolution`, `trainer`, `benchmark`, `config`, `car`, `sensor`, `network`, `road`, `traffic` and `utils` must not use `document`, `window`, `localStorage` or `requestAnimationFrame`, so they run in Node. Browser code lives only in `main.js` (UI, rendering, timers), `storage.js` and `controls.js`. Drawing methods take a canvas context as an argument.
 3. **Deterministic.** The same track seed gives the same traffic; the same brain on the same seed gives the same fitness. Randomness goes through an injectable `rng` (default `Math.random`); tests use `mulberry32(seed)`. No `Math.random` inside the simulation step.
 4. **Elitism never loses progress.** In training, car 0 drives the parent brain unchanged and is never dropped as a straggler. `chooseParent` only replaces the parent when the new best matches or beats the record.
-5. **Relative URLs only.** The site is served from the `/self-driving-car/` subpath on GitHub Pages.
+5. **Relative URLs only.** The site is served from the `/self-driving-car/` subpath on GitHub Pages (a test rejects absolute paths in `fetch`, `new URL`, `src` and `href`).
 6. **Saved brains never crash the page.** `localStorage` data and brain files share one format (`serializeState` / `parseState` in `storage.js`) and are validated (`NeuralNetwork.fromJSON`, shape check against `BRAIN_SHAPE`). If the format changes, bump the storage key.
 7. **Held-out tracks stay held out.** Seeds from `HELD_OUT_SEED_START` (1e9) up belong to the benchmark; the trainer throws if asked to train on one, and the page only picks random seeds below 1e9.
+8. **The demo brain keeps working.** `brains/pretrained.json` must fit the current network and clear at least 70% of the benchmark tracks (`tests/pretrained.test.js`). If a change breaks it, retrain it (see README) instead of lowering the bar.
 
 ## How to work
 

@@ -25,3 +25,17 @@ test('broken data gives null instead of throwing', () => {
   assert.equal(parseState(null), null);
   assert.equal(parseState({ brain: { levels: 'nope' } }), null);
 });
+
+test('brainFitsCurrentNetwork checks the network shape', async () => {
+  const { brainFitsCurrentNetwork } = await import('../src/storage.js');
+  assert.equal(brainFitsCurrentNetwork(new NeuralNetwork(BRAIN_SHAPE)), true);
+  assert.equal(brainFitsCurrentNetwork(new NeuralNetwork([3, 4, 4])), false);
+});
+
+test('needsPretrained: first visit, broken data or an old network start from the pre-trained brain', async () => {
+  const { needsPretrained } = await import('../src/storage.js');
+  assert.equal(needsPretrained(null), true, 'nothing saved, or unreadable');
+  assert.equal(needsPretrained({ brain: new NeuralNetwork([3, 4, 4]), fitness: 0 }), true, 'brain from an older network');
+  assert.equal(needsPretrained({ brain: new NeuralNetwork(BRAIN_SHAPE), fitness: 0 }), false, 'own trained brain');
+  assert.equal(needsPretrained({ brain: null, fitness: 0 }), false, 'chose random with "Reset brain"');
+});

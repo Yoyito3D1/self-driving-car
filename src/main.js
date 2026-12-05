@@ -1,19 +1,19 @@
 // The page: canvas rendering, camera, UI controls, timers and saving.
 // The rules of the world live in simulation.js.
-import { BRAIN_SHAPE, SENSOR_RAYS } from './car.js';
-import { NeuralNetwork } from './network.js';
+import { SENSOR_RAYS } from './car.js';
 import { Simulation } from './simulation.js';
 import { adaptiveMutation, chooseParent } from './evolution.js';
 import { drawNetwork } from './visualizer.js';
-import { loadState, saveState, clearState } from './storage.js';
+import { brainFitsCurrentNetwork, loadState, needsPretrained, parseState, saveState } from './storage.js';
 import { PX_PER_METRE, RANDOM_SHARE, ROAD_WIDTH } from './config.js';
 import { clamp, lerp } from './utils.js';
 
 const INPUT_LABELS = [...Array.from({ length: SENSOR_RAYS }, (_, i) => `s${i + 1}`), 'v'];
 const OUTPUT_LABELS = ['↑', '←', '→', '↓'];
+const PRETRAINED_URL = new URL('../brains/pretrained.json', import.meta.url); // relative: works under any subpath
 const HINTS = {
   train: 'Each generation drives mutated copies of the best brain so far. The best car is saved automatically.',
-  demo: 'The saved best brain drives alone. Nothing is learned in this mode.',
+  demo: 'The best brain so far drives alone (on a first visit: a brain pre-trained on many tracks). Nothing is learned here.',
   drive: 'Drive with the arrow keys or WASD. The network shows what the AI would do in your place.',
 };
 
@@ -38,7 +38,8 @@ const stored = loadState();
 const app = {
   mode: 'train',
   generation: stored?.generation ?? 1,
-  trackSeed: stored?.trackSeed ?? randomSeed(),
+  trackSeed: stored?.trackSeed ?? randomSeed(), // the training track
+  runSeed: null, // the track of the current run
   record: stored?.fitness ?? 0,
   stagnation: 0, // generations in a row without a new record
   run: null, // the current Simulation
@@ -52,15 +53,33 @@ function randomSeed() {
 }
 
 const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
-const trackName = () => `#${String(app.trackSeed % 10000).padStart(4, '0')}`;
+const trackName = () => `#${String((app.runSeed ?? app.trackSeed) % 10000).padStart(4, '0')}`;
 
 /** The stored brain, if it exists and matches the current network shape. */
 function savedBrain() {
   const brain = loadState()?.brain;
-  if (!brain) return null;
-  const shape = NeuralNetwork.shape(brain);
-  const matches = shape.length === BRAIN_SHAPE.length && shape.every((n, i) => n === BRAIN_SHAPE[i]);
-  return matches ? brain : null;
+  return brain && brainFitsCurrentNetwork(brain) ? brain : null;
+}
+
+/** The brain shipped with the site, or null if it can't be loaded (the page then starts from random brains). */
+async function fetchPretrained() {
+  try {
+    const response = await fetch(PRETRAINED_URL);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const state = parseState(await response.json());
+    if (!state?.brain || !brainFitsCurrentNetwork(state.brain)) throw new Error('not a valid brain for this network');
+    return state;
+  } catch (error) {
+    console.warn('Could not load the pre-trained brain:', error);
+    return null;
+  }
+}
+
+function usePretrained(state) {
+  app.generation = state.generation;
+  app.record = 0; // its record was on other tracks
+  app.stagnation = 0;
+  persist(state.brain, 0);
 }
 
 function persist(brain, fitness) {
@@ -72,12 +91,14 @@ function startRun() {
   clearTimeout(app.timer);
   hideBanner();
   app.run?.dispose();
+  // Demo shows a different track every run, so one hard track doesn't repeat; Train and Drive keep theirs.
+  app.runSeed = app.mode === 'demo' ? randomSeed() : app.trackSeed;
   app.run = new Simulation({
     mode: app.mode,
     population: settings.population,
     mutation: currentMutation(),
     randomShare: settings.newcomers ? RANDOM_SHARE : 0,
-    trackSeed: app.trackSeed,
+    trackSeed: app.runSeed,
     brain: savedBrain(),
   });
   app.camY = app.run.leader.y - roadHeight() * 0.7;
@@ -281,11 +302,21 @@ function bindUI() {
   });
   $('resetBtn').addEventListener('click', () => {
     if (!confirm('Forget the trained brain and start again from random networks?')) return;
-    clearState();
     app.generation = 1;
     app.record = 0;
     app.stagnation = 0;
+    persist(null, 0); // saved with no brain, so the next visit keeps random brains too
     startRun();
+  });
+  $('pretrainedBtn').addEventListener('click', async () => {
+    if (savedBrain() && !confirm('Replace your trained brain with the pre-trained one?')) return;
+    const pretrained = await fetchPretrained();
+    if (!pretrained) {
+      showBanner('Could not load the pre-trained brain');
+      return;
+    }
+    usePretrained(pretrained);
+    setMode('demo');
   });
 
   document.addEventListener('keydown', (e) => {
@@ -313,8 +344,20 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-bindUI();
-resize();
-if (!stored) persist(null, 0);
-setMode('train');
-requestAnimationFrame(loop);
+async function start() {
+  bindUI();
+  resize();
+  // First visit (or unreadable / outdated saved brain): show the pre-trained brain driving right away.
+  let mode = 'train';
+  if (needsPretrained(stored)) {
+    const pretrained = await fetchPretrained();
+    if (pretrained) {
+      usePretrained(pretrained);
+      mode = 'demo';
+    }
+  }
+  setMode(mode);
+  requestAnimationFrame(loop);
+}
+
+start();
