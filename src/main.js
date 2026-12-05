@@ -1,6 +1,6 @@
 // The page: canvas rendering, camera, UI controls, timers and saving.
 // The rules of the world live in simulation.js.
-import { DEFAULT_ARCHITECTURE, brainFits, brainShape, parseArchitecture, parseHiddenLayers } from './car.js';
+import { DEFAULT_ARCHITECTURE, brainFits, brainShape, drawGhosts, parseArchitecture, parseHiddenLayers } from './car.js';
 import { Simulation } from './simulation.js';
 import { adaptiveMutation, chooseParent, parentPool } from './evolution.js';
 import { drawNetwork } from './visualizer.js';
@@ -310,9 +310,10 @@ function draw() {
 
   const visible = (c) => c.y > top - c.height && c.y < bottom + c.height;
   for (const t of traffic) if (visible(t)) t.draw(roadCtx);
-  for (const car of cars) {
-    if (car !== leader && visible(car)) car.draw(roadCtx, { alpha: car.damaged ? 0.1 : 0.25 });
-  }
+  // Hundreds of faint cars behind the leader: two batched paths (crashed, still driving) instead of one per car.
+  const ghosts = cars.filter((car) => car !== leader && visible(car));
+  drawGhosts(roadCtx, ghosts.filter((car) => car.damaged), { alpha: 0.1 });
+  drawGhosts(roadCtx, ghosts.filter((car) => !car.damaged), { alpha: 0.25 });
   leader.draw(roadCtx, { drawSensor: true, highlight: !leader.damaged });
 
   netCtx.setTransform(ratio, 0, 0, ratio, 0, 0);

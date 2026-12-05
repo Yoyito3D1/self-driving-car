@@ -1,4 +1,4 @@
-import { getIntersection, lerp } from './utils.js';
+import { boundingBox, boxesTouch, getIntersection, lerp, segmentNearBox } from './utils.js';
 
 /** A fan of rays in front of the car that reports the closest obstacle on each one. */
 export class Sensor {
@@ -38,8 +38,11 @@ export class Sensor {
       const hit = getIntersection(start, end, p, q);
       if (hit && (!closest || hit.offset < closest.offset)) closest = hit;
     };
-    for (const [p, q] of borders) test(p, q);
+    // Box tests skip what the ray can't reach; whatever is left gets the exact test, so readings never change.
+    const box = boundingBox([start, end]);
+    for (const [p, q] of borders) if (segmentNearBox(p, q, box)) test(p, q);
     for (const other of traffic) {
+      if (!boxesTouch(box, other.box)) continue;
       const poly = other.polygon;
       for (let k = 0; k < poly.length; k++) test(poly[k], poly[(k + 1) % poly.length]);
     }

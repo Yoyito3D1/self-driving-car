@@ -198,6 +198,20 @@ Brains trained on curves do as well on straight roads as brains trained there. T
 it clears 50 of 50 straight tracks and 0 of 50 curvy ones, because it learned to steer only around traffic and never along
 the road. Straight stays the default.
 
+**500 cars at 10× speed.** The heaviest moment is the start of a generation, when every car is alive and bunched up.
+I measured it in the browser as 10 simulation steps plus one drawing, over the first 100 steps of 4 tracks ([#16](https://github.com/Yoyito3D1/self-driving-car/issues/16)):
+
+| Per frame, first 100 steps of a run | Before | After |
+| --- | --- | --- |
+| 150 cars, 5 rays | 6.7 ms | 4.6 ms |
+| 500 cars, 5 rays | 20.7 ms | 13.0 ms |
+| 500 cars, 9 rays | 23.4 ms | 15.5 ms |
+
+Now even that frame fits in 60 fps (16.7 ms). Two changes did it. First, every car keeps a bounding box, and collisions and rays test
+boxes before running the exact segment test, which most border pieces and traffic cars never reach. Second, the faint cars
+behind the leader are drawn as one path with one fill instead of one rounded rectangle each. Neither changes behaviour,
+and a test proves it: three whole training runs, recorded before the change, must give exactly the same fitness for every car.
+
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
 brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11)). Two findings:

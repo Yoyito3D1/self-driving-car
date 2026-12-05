@@ -1,7 +1,7 @@
 import { Controls } from './controls.js';
 import { Sensor } from './sensor.js';
 import { NeuralNetwork } from './network.js';
-import { clamp, polysIntersect } from './utils.js';
+import { boundingBox, boxesTouch, clamp, polysIntersect, segmentNearBox } from './utils.js';
 import { ARCHITECTURE_LIMITS, HIDDEN_LAYERS, RAY_LENGTH, RAY_SPREAD, SENSOR_RAYS } from './config.js';
 
 /**
@@ -118,7 +118,10 @@ export class Car {
       this.brain = brain ?? new NeuralNetwork(brainShape(architecture));
     }
     this.controls = new Controls(type);
-    this.polygon = this.#createPolygon();
+    // The polygon's corners at the car's angle: the same for the car's whole life.
+    this.radius = Math.hypot(width, height) / 2;
+    this.cornerAngle = Math.atan2(width, height);
+    this.#updatePolygon();
   }
 
   /** Distance, minus the penalties if any. They take at most half of it, so distance stays the main term. */
@@ -133,7 +136,7 @@ export class Car {
 
     this.#countSmoothness();
     this.#move();
-    this.polygon = this.#createPolygon();
+    this.#updatePolygon();
     this.progress = Math.max(this.progress, this.startY - this.y);
     if (this.#hasCollided(borders, traffic)) {
       this.kill('crashed');
@@ -199,29 +202,29 @@ export class Car {
     this.y -= Math.cos(this.angle) * this.speed;
   }
 
+  // Cheap box tests first: most borders and traffic cars are nowhere near, and the exact test only runs on the rest.
   #hasCollided(borders, traffic) {
     for (const border of borders) {
-      if (polysIntersect(this.polygon, border)) return true;
+      if (segmentNearBox(border[0], border[1], this.box) && polysIntersect(this.polygon, border)) return true;
     }
     for (const other of traffic) {
-      if (Math.abs(other.y - this.y) > this.height * 2) continue;
+      if (Math.abs(other.y - this.y) > this.height * 2 || !boxesTouch(this.box, other.box)) continue;
       if (polysIntersect(this.polygon, other.polygon)) return true;
     }
     return false;
   }
 
-  /** The four corners of the (rotated) car, used for collisions. */
-  #createPolygon() {
-    const radius = Math.hypot(this.width, this.height) / 2;
-    const alpha = Math.atan2(this.width, this.height);
-    return [
-      this.angle - alpha,
-      this.angle + alpha,
-      Math.PI + this.angle - alpha,
-      Math.PI + this.angle + alpha,
-    ].map((a) => ({ x: this.x - Math.sin(a) * radius, y: this.y - Math.cos(a) * radius }));
+  /** The four corners of the (rotated) car, used for collisions and sensing, and the box around them. */
+  #updatePolygon() {
+    const { x, y, angle, radius, cornerAngle: alpha } = this;
+    this.polygon = [angle - alpha, angle + alpha, Math.PI + angle - alpha, Math.PI + angle + alpha].map((a) => ({
+      x: x - Math.sin(a) * radius,
+      y: y - Math.cos(a) * radius,
+    }));
+    this.box = boundingBox(this.polygon);
   }
 
+  /** Draws the car with its windows; for many cars at once, drawGhosts is much cheaper. */
   draw(ctx, { alpha = 1, drawSensor = false, highlight = false } = {}) {
     if (drawSensor && this.sensor && !this.damaged) this.sensor.draw(ctx);
 
@@ -250,4 +253,23 @@ export class Car {
     ctx.fill();
     ctx.restore();
   }
+}
+
+/**
+ * Draws many cars as plain outlines (their polygons) in one path and one fill: hundreds of faint cars behind the leader
+ * cost about as much as one. They all get the colour of the first, grey if it crashed.
+ */
+export function drawGhosts(ctx, cars, { alpha = 0.25 } = {}) {
+  if (cars.length === 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = cars[0].damaged ? '#64748b' : cars[0].color;
+  ctx.beginPath();
+  for (const { polygon } of cars) {
+    ctx.moveTo(polygon[0].x, polygon[0].y);
+    for (let i = 1; i < polygon.length; i++) ctx.lineTo(polygon[i].x, polygon[i].y);
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.restore();
 }
