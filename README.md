@@ -1,5 +1,9 @@
 # Self-Driving Car 🚗🧠
 
+[![CI](https://github.com/Yoyito3D1/self-driving-car/actions/workflows/ci.yml/badge.svg)](https://github.com/Yoyito3D1/self-driving-car/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](package.json)
+
 A car that **teaches itself to drive through traffic**, using a small neural network trained with a genetic algorithm.
 Written in **vanilla JavaScript**: no frameworks, no ML libraries, no build step, zero dependencies.
 
@@ -12,7 +16,6 @@ network, mutation, and the canvas rendering of both the road and the network.
 
 - **Drives on the first visit**: the demo opens with a brain pre-trained on many tracks, which clears 78% of
   tracks it has never seen.
-
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
   (keyboard, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
@@ -49,6 +52,58 @@ network, mutation, and the canvas rendering of both the road and the network.
 
 No gradients and no training data: driving behaviour emerges from selection alone.
 
+## Design decisions and what I learned
+
+The tutorial gets a car driving. Most of the work here went into making the learning reliable and measurable.
+
+**On/off outputs instead of continuous steering.** The network ends in a step function, so its four outputs are exactly
+the four keys a person presses. The same controls object drives the car whether the input comes from the keyboard or
+from the brain, and that is what makes *Drive yourself* possible: you drive, and the network panel shows what the AI
+would press in your place. The cost is a jerky driving style; rewarding smooth driving is a backlog idea ([#12](https://github.com/Yoyito3D1/self-driving-car/issues/12)).
+
+**Seeded tracks.** Traffic comes from a seeded PRNG, and every random choice in the simulation goes through an injectable `rng`. Three
+things depend on it: every car in a generation faces exactly the same road, so fitness compares brains rather than luck;
+any training run can be replayed exactly (`--rng`); and the tests can check exact outcomes instead of "usually works".
+
+**Elitism, enforced by tests.** Each generation keeps one unchanged copy of the best brain, which is never dropped for
+falling behind the leader, and the parent is only replaced by a brain that matches or beats the record. Without this, a good brain can be
+lost to its own mutations and the record goes backwards. A test runs several generations and fails if it ever does.
+
+**The stall rule.** Early versions of headless training sometimes never finished: a car crawling barely faster than the
+traffic never crashed and never fell behind. Now a car must gain 60 px on the traffic every 300 frames or it is taken
+out, and a run stops after 20,000 frames at most. Generations stay short, and timid cars can't win by just surviving.
+
+**The plateau problem.** The weakest part of training is the start: in many runs the record stops improving after a
+couple of generations, with the best car stuck behind the first rows of traffic. I measured two fixes over 8 training
+runs each ([#3](https://github.com/Yoyito3D1/self-driving-car/issues/3)):
+
+| Setting | Runs that cleared their track | Unseen tracks cleared (average) |
+| --- | --- | --- |
+| Neither | 2/8 | 15% |
+| 5% brand-new random brains every generation | 3/8 | 21% |
+| Mutation rate that rises while the record is stuck | 1/8 | 9% |
+
+Random newcomers help a little and cost nothing, so they are on by default. A rising mutation rate gets stuck runs
+further on their own track but produces brains that generalise worse, so it is opt-in. Getting stuck early is still
+common: 5 of the 6 fresh runs trained for the demo brain never got going.
+
+**Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
+new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
+brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11)). Two findings:
+
+- Ranking brains by their average over 5 tracks per generation generalised better than using 1 track: 78% of unseen
+  tracks cleared against 48%, in the runs that got going.
+- More training is not always better. The 78% brain, trained for 150 more generations, still scored 78% with one random
+  seed but only 50% with another ([#4](https://github.com/Yoyito3D1/self-driving-car/issues/4)). The demo brain was chosen by the benchmark, not by its training record.
+
+**What I'd take to other projects.**
+
+- Measure before believing: the fix I expected to work best (the rising mutation rate) made results worse.
+- Keep the core free of the browser. The simulation runs in Node, so the same code powers the page, the headless
+  trainer, the benchmark and the tests. A test fails if a core module touches `document` or `window`.
+- Turn rules into tests. Elitism, determinism, relative URLs, held-out seeds and "the demo brain still clears 70% of
+  the benchmark" each have one, so a change that breaks them fails CI.
+
 ## Run it locally
 
 ES modules don't load from `file://`, so serve the folder:
@@ -57,6 +112,12 @@ ES modules don't load from `file://`, so serve the folder:
 npm start          # zero-dependency Node server at http://localhost:8080
 # or
 python -m http.server 8080
+```
+
+Run the tests (Node 22+):
+
+```bash
+npm test
 ```
 
 ### Train from the command line
@@ -92,9 +153,7 @@ First results (100 generations × 150 cars each, scored on the 50 unseen tracks)
 | 5 tracks per generation | 6% cleared (stuck early) | 78% cleared |
 
 When training gets going, ranking brains on several tracks generalises better. But half the runs got stuck early
-whichever way they trained. Issue #3 measured two fixes over 8 runs each: random newcomers helped (3/8 runs cleared
-the track instead of 2/8, 21% of unseen tracks cleared on average instead of 15%), so they are on by default.
-Raising the mutation rate when stuck got stalled runs further, but those brains generalised worse, so it is opt-in.
+whichever way they trained (see *The plateau problem* above).
 
 ### Pre-trained brain
 
@@ -109,12 +168,6 @@ npm run train -- --tracks-per-gen 5 --tracks 1000 --generations 150 --seed 2000 
 250 generations × 150 cars in about 12 minutes (the first 100 ran before random newcomers existed, hence `--random-share 0`). It was the best of 9 candidates on the benchmark: **39 of 50 unseen tracks
 cleared (78%), 89% of traffic overtaken**. A test re-runs that benchmark, so any change to the physics, sensors or traffic
 that breaks the demo brain fails CI. "Load pre-trained" in the page brings it back; "Reset brain" starts from random brains.
-
-Run the tests (Node 22+):
-
-```bash
-npm test
-```
 
 ### Controls
 
@@ -155,19 +208,18 @@ scripts/train.js      Command-line trainer (npm run train)
 scripts/benchmark.js  Generalisation benchmark (npm run benchmark)
 ```
 
-## Ideas for next steps
+## Roadmap
 
-- Crossover between the two best brains instead of mutation only
-- Curved roads and lane changes by other cars
-- Export / import trained brains as JSON
-- Fitness that also rewards smooth driving
+What's planned next (crossover, curved roads, lane-changing traffic and more) is tracked in the
+[roadmap issue](https://github.com/Yoyito3D1/self-driving-car/issues/17).
 
 ## Credits
 
 The idea of a ray-sensor car learning to drive through traffic is inspired by
 Radu Mariescu-Istodor's free "Self-driving car with JavaScript" course.
-This implementation is my own and adds seeded tracks, elitism, early stopping, curriculum tracks, the drive-yourself
-mode and unit tests.
+This implementation is my own and adds seeded tracks, elitism, early stopping, curriculum tracks, headless training,
+a held-out generalisation benchmark, the pre-trained demo brain, the progress chart, the drive-yourself mode and unit
+tests.
 
 ## License
 
