@@ -9,15 +9,15 @@ Written in **vanilla JavaScript**: no frameworks, no ML libraries, no build step
 
 **▶ [Try the live demo](https://yoyito3d1.github.io/self-driving-car/)**
 
-![Train mode at 10× speed: the leading car weaves through traffic for three generations until generation 253 clears the track, while the progress chart adds a green "cleared" point and the network panel shows the leading car's brain](docs/media/training.gif)
+![Train mode at 10× speed on a curvy road: generation 25, bred from random brains, weaves through the traffic round the bends until it clears the track, while the progress chart adds a green "cleared" point and the network panel shows the leading car's brain](docs/media/training.gif)
 
 Everything is implemented from scratch: the car physics, ray-cast sensors, segment and polygon collisions, the neural
 network, mutation, and the canvas rendering of both the road and the network.
 
 ## Features
 
-- **Drives on the first visit**: the demo opens with a pre-trained brain that clears all 50 benchmark tracks it has
-  never seen, with just 3 sensor rays.
+- **Drives on the first visit**: the demo opens with a pre-trained brain that clears 50 of 50 straight and 49 of 50
+  curvy benchmark tracks it has never seen.
 - **Three modes**: *Train* (a population evolves), *Demo best* (the saved brain drives alone) and *Drive yourself*
   (keyboard, or on-screen buttons on phones, while the network panel shows what the AI would do in your place).
 - **Live network visualizer**: weights, biases and activations of the leading car, updated every frame.
