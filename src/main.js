@@ -83,7 +83,9 @@ const metres = (px) => `${Math.round(px / PX_PER_METRE)} m`;
 // Fitness in the unit of the current mode: metres, or points (metres minus penalties) for smooth driving.
 const scoreUnit = () => (settings.fitness === 'smooth' ? 'pts' : 'm');
 const score = (px) => `${Math.round(px / PX_PER_METRE)} ${scoreUnit()}`;
-const trackName = () => `#${String((app.runSeed ?? app.trackSeed) % 10000).padStart(4, '0')}`;
+// Demo drives a random track every run; Train and Drive drive the training track, which already shows the next one
+// once a generation has cleared (like the generation number and record do), not the one just finished.
+const trackName = () => `#${String((app.mode === 'demo' ? app.runSeed ?? app.trackSeed : app.trackSeed) % 10000).padStart(4, '0')}`;
 
 /** The stored brain, if it exists and fits the current network. */
 function savedBrain() {
