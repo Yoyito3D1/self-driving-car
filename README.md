@@ -277,8 +277,11 @@ The last column suggests why:
   best of 150 cars on one noisy test rewards the luckiest.
 - The search turns into a random walk. Generations were also about half as long, as expected when every track is new
   to every brain, so the fresh variants used about half the simulation time.
-- Fixed tracks let a good brain prove itself again and again. Several fixed tracks did best, as in #11 (5 there, 3
-  here), though 12 runs can't separate 3 tracks from 1 (p ≈ 0.07).
+- Fixed tracks let a good brain prove itself again and again. Three of them looked best here (4 of 12 runs against 0,
+  p ≈ 0.07), so I ran the test again on fresh seeds, 24 runs each, with the bar written down first
+  ([#22](https://github.com/Yoyito3D1/self-driving-car/issues/22)). It didn't hold up: 7 against 5 runs, mean 8.8% against
+  7.1%, p ≈ 0.75. The same 1-track setting averaged 1.8% on one set of seeds and 7.1% on the other (one 84% brain), so
+  a 4-point gap from 12 runs, like #21's, can be chance. The trainer still defaults to one track; `--tracks-per-gen` tries more.
 
 So the option was not added. Making fresh tracks work would need each brain scored on many more tracks per
 generation, to average out the luck. I didn't test that.
