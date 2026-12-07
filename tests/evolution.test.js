@@ -138,14 +138,15 @@ test('with crossover, children mix the values of their parents', () => {
   assert.ok(mixed.length > 0, 'some children are a mix of both parents');
 });
 
-test('the trainer with K = 1 gives exactly the same training as before', () => {
+test('the trainer with K = 1 gives exactly the pinned training, with or without crossover', () => {
   const run = (extra) => {
     const reports = [];
     train({ population: 20, mutation: 0.15, seed: 7834, generations: 4, rng: mulberry32(3), onGeneration: (r) => reports.push(r.best), ...extra });
     return reports;
   };
-  // Recorded with the one-parent trainer before top-K existed (commit 393fc85).
-  const before = [602.7247616250327, 657.7003341522378, 927.3499999999999, 927.5417813581937];
+  // Recorded with the one-parent trainer before top-K existed (commit 393fc85); re-recorded for #19, whose traffic
+  // offsets change the track: from then on it pins the K = 1 trainer on the new tracks.
+  const before = [877.0999999999997, 884.299999999999, 924.1500000000013, 924.1500000000013];
   assert.deepEqual(run({ parents: 1, crossover: false }), before);
   assert.deepEqual(run({ parents: 1, crossover: true }), before, 'crossover needs two parents, so it changes nothing');
 });

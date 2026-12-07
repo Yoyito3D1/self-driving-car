@@ -14,7 +14,9 @@ import { CAR_H, CAR_W, LANES, TRAFFIC, TRAFFIC_MODES, TRAFFIC_SPEED, WALL_GAP } 
 
 const SEED = 7834;
 const road = createRoad();
-const laneOf = (car) => [...Array(LANES).keys()].find((lane) => Math.abs(road.getLaneCenter(lane) - car.x) < 0.5);
+// The lane a car has settled in: its centre plus the car's offset (issue #19); undefined while changing lanes.
+const laneOf = (car) =>
+  [...Array(LANES).keys()].find((lane) => Math.abs(road.getLaneCenter(lane) + car.laneOffset - car.x) < 0.5);
 
 function drive(traffic, frames) {
   for (let i = 0; i < frames; i++) traffic.step();
@@ -24,12 +26,12 @@ function drive(traffic, frames) {
 /** Hand-placed traffic: [{ lane, y }], in `mode`. */
 const place = (layout, mode = 'normal') => new Traffic({ road, seed: 1, mode, layout });
 
-test('calm is the default and is the original traffic: one speed, no lane changes', () => {
+test('calm is the default: one speed, no lane changes, every car stays where the layout put it', () => {
   assert.equal(TRAFFIC, 'calm');
   const traffic = drive(new Traffic({ road, seed: SEED }), 600);
   const layout = generateTrafficLayout({ seed: SEED, laneCount: LANES });
   traffic.cars.forEach((car, i) => {
-    assert.equal(car.x, road.getLaneCenter(layout[i].lane));
+    assert.equal(car.x, road.getLaneCenter(layout[i].lane) + layout[i].offset);
     assert.equal(car.speed, TRAFFIC_SPEED);
     assert.equal(car.angle, 0);
   });

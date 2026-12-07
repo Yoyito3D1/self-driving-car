@@ -7,11 +7,12 @@ import { Car, drawGhosts } from '../src/car.js';
 import { CAR_H, CAR_W } from '../src/config.js';
 
 // Fingerprints of whole training runs, recorded before any optimisation: the sum of every car's fitness is
-// compared exactly, so any change to a collision, a sensor reading or a decision shows up.
+// compared exactly, so any change to a collision, a sensor reading or a decision shows up. Re-recorded for #19
+// (traffic offsets), an intended change to the tracks themselves.
 const PINNED = [
   {
     options: { trackSeed: 101, architecture: { rays: 5, rayLength: 160, raySpread: 90, hidden: [6] } },
-    expected: { frame: 551, sum: 22118.945466355348, best: 1879.3081027106273, crashed: 54 },
+    expected: { frame: 1091, sum: 23621.310275249623, best: 2790.7290905866316, crashed: 55 },
   },
   {
     options: {
@@ -20,11 +21,11 @@ const PINNED = [
       road: 'curvy',
       architecture: { rays: 9, rayLength: 200, raySpread: 200, hidden: [8, 6], motion: true },
     },
-    expected: { frame: 438, sum: 16939.637295903198, best: 1186.257032109226, crashed: 46 },
+    expected: { frame: 423, sum: 16722.753419143577, best: 1184.6637426226484, crashed: 47 },
   },
   {
     options: { trackSeed: 303, fitness: 'smooth' },
-    expected: { frame: 395, sum: 10535.645884940333, best: 845.8081027106043, crashed: 55 },
+    expected: { frame: 395, sum: 10175.644746020245, best: 844.8649345065431, crashed: 55 },
   },
 ];
 

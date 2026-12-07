@@ -7,10 +7,12 @@ import {
   TRAFFIC,
   WALL_GAP,
   TRAFFIC_COLORS,
+  TRAFFIC_DRIFT,
   TRAFFIC_MODES,
   TRAFFIC_ROWS,
   TRAFFIC_SAFE_GAP,
   TRAFFIC_SPEED,
+  TRAFFIC_SQUEEZE,
 } from './config.js';
 
 /** Small, fast seeded PRNG so every generation faces exactly the same traffic. */
@@ -36,7 +38,9 @@ function shuffle(items, rng) {
 /**
  * Builds a deterministic list of traffic cars: rows ahead of the start line,
  * each blocking 1 or 2 lanes (never all of them).
- * Returns plain data: [{ row, lane, y }], so it can be tested without a canvas.
+ * Returns plain data: [{ row, lane, y, offset }], so it can be tested without a canvas. `offset` is px off the lane
+ * centre: two cars side by side lean towards each other, a car on its own drifts a little either way. Offsets come
+ * from a second random stream of the seed, so lanes and y are the same as before offsets existed.
  */
 export function generateTrafficLayout({
   seed,
@@ -47,6 +51,7 @@ export function generateTrafficLayout({
   maxGap = 300,
 } = {}) {
   const rng = mulberry32(seed);
+  const offsetRng = mulberry32(seed ^ 0x27d4eb2f);
   const allLanes = [...Array(laneCount).keys()];
   const cars = [];
   let y = startY;
@@ -64,8 +69,10 @@ export function generateTrafficLayout({
       y -= 120;
     }
 
-    for (const lane of blocked) {
-      cars.push({ row, lane, y: Math.round(y + (rng() - 0.5) * 20) });
+    const pair = blocked.length === 2 && blocked[1] - blocked[0] === 1;
+    for (const [i, lane] of blocked.entries()) {
+      const offset = pair ? (i === 0 ? 1 : -1) * offsetRng() * TRAFFIC_SQUEEZE : (offsetRng() * 2 - 1) * TRAFFIC_DRIFT;
+      cars.push({ row, lane, y: Math.round(y + (rng() - 0.5) * 20), offset });
     }
 
     prevFree = free;
@@ -94,7 +101,8 @@ const sharesLane = (a, b) =>
  * The traffic cars of one track and how they drive. Every mode starts from the same layout (generateTrafficLayout);
  * speeds and lane changes come from a second random stream of the same seed, so the same seed always gives the
  * same traffic. Traffic ignores the AI cars (they share it, so it can't react to one of them): it only avoids itself.
- * `layout` ([{ lane, y }]) replaces the generated one, for tests.
+ * `layout` ([{ lane, y, offset }], offset optional) replaces the generated one, for tests. Each car keeps its offset
+ * from the lane centre as it drives, lane changes included.
  */
 export class Traffic {
   constructor({ road, seed, mode = TRAFFIC, rows = TRAFFIC_ROWS, layout }) {
@@ -109,15 +117,15 @@ export class Traffic {
     this.frame = 0;
     this.rng = mulberry32(seed ^ 0x5bd1e995); // calm draws nothing from it
 
-    this.cars = layout.map(({ lane, y }, i) => {
+    this.cars = layout.map(({ lane, y, offset = 0 }, i) => {
       const cruise = speedSpread > 0 ? TRAFFIC_SPEED + (this.rng() * 2 - 1) * speedSpread : TRAFFIC_SPEED;
-      const car = new Car(road.getLaneCenter(lane, y), y, CAR_W, CAR_H, {
+      const car = new Car(road.getLaneCenter(lane, y) + offset, y, CAR_W, CAR_H, {
         type: 'dummy',
         maxSpeed: cruise,
         color: TRAFFIC_COLORS[i % TRAFFIC_COLORS.length],
       });
       car.angle = road.headingAt(y);
-      return Object.assign(car, { lane, targetLane: lane, cruise, nextChange: this.#nextChange() });
+      return Object.assign(car, { lane, targetLane: lane, laneOffset: offset, cruise, nextChange: this.#nextChange() });
     });
   }
 
@@ -153,8 +161,8 @@ export class Traffic {
   #drive(car) {
     if (this.interacting) this.#keepClear(car);
 
-    // Steer smoothly towards the centre of the target lane, along the road's direction.
-    const dx = this.road.getLaneCenter(car.targetLane, car.y) - car.x;
+    // Steer smoothly towards the target lane (its centre plus the car's offset), along the road's direction.
+    const dx = this.road.getLaneCenter(car.targetLane, car.y) + car.laneOffset - car.x;
     const heading = this.road.headingAt(car.y);
     if (Math.abs(dx) < 0.5) {
       car.x += dx;

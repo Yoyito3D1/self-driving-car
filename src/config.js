@@ -26,9 +26,17 @@ export const AI_SPEED = 3.5;
 export const TRAFFIC_SPEED = 2;
 export const TRAFFIC_ROWS = 40;
 export const TRAFFIC_COLORS = ['#a78bfa', '#f472b6', '#fb923c', '#4ade80', '#facc15'];
+/**
+ * Px a traffic car sits off its lane centre (issue #19), so a car can't sit on a lane line and never steer. Two cars
+ * side by side lean towards each other by up to TRAFFIC_SQUEEZE, which usually closes the gap between them; a car on
+ * its own drifts either way by up to TRAFFIC_DRIFT. Both stay under (lane width − CAR_W) / 2 = 21: traffic never
+ * leaves its lane, and every row keeps a gap at least 90 px wide.
+ */
+export const TRAFFIC_DRIFT = 8;
+export const TRAFFIC_SQUEEZE = 14;
 
 /**
- * How traffic drives (issue #14). 'calm' is the original: every car at TRAFFIC_SPEED, never changing lanes.
+ * How traffic drives (issue #14). 'calm': every car at TRAFFIC_SPEED, never changing lanes.
  * Otherwise each car cruises at TRAFFIC_SPEED ± speedSpread and changes lanes every laneChangeEvery frames
  * ([min, max]), when the lane is clear. Every mode starts from the same layout.
  */

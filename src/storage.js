@@ -4,7 +4,8 @@ import { parseHistory } from './history.js';
 import { ROADS, TRAFFIC_MODES } from './config.js';
 
 // v2: a saved state with no brain now means "chose random" (Reset brain); v1 saved that on every first visit.
-const KEY = 'self-driving-car:v2';
+// v3: #19 moved traffic off its lane centres, so a saved record no longer means what it says on its track.
+const KEY = 'self-driving-car:v3';
 
 // Saved state format, shared by localStorage and brain files written by `npm run train`:
 // { brain, architecture, fitness, fitnessMode, traffic, road, generation, trackSeed, history }

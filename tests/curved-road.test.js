@@ -83,7 +83,8 @@ test('traffic follows its lane round the curves', () => {
   for (let f = 0; f < 3000; f++) traffic.step();
   for (const car of traffic.cars) {
     assert.equal(car.damaged, false);
-    assert.ok(Math.abs(car.x - road.getLaneCenter(car.lane, car.y)) < 2, `${car.x} vs lane ${car.lane}`);
+    const target = road.getLaneCenter(car.lane, car.y) + car.laneOffset;
+    assert.ok(Math.abs(car.x - target) < 2, `${car.x} vs lane ${car.lane} + offset`);
   }
 });
 

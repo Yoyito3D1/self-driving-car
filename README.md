@@ -69,6 +69,9 @@ No gradients and no training data: driving behaviour emerges from selection alon
 ## Design decisions and what I learned
 
 The tutorial gets a car driving. Most of the work here went into making the learning reliable and measurable.
+Each finding was measured on the tracks of its time. [#19](https://github.com/Yoyito3D1/self-driving-car/issues/19)
+later moved traffic slightly off its lane centres. Only that section and the demo brain's figures were measured again
+on the new tracks.
 
 **On/off outputs instead of continuous steering.** The network ends in a step function, so its four outputs are exactly
 the four keys a person presses. The same controls object drives the car whether the input comes from the keyboard or
@@ -157,7 +160,7 @@ car its own speed (2 ± 0.3 or ± 0.6 px/frame) and make it change lanes now and
 slows to the speed of the one ahead, changes lanes only into a clear lane, and never pulls up alongside cars that fill
 the other lanes, so the road is never walled off. A test drives 16 tracks for 8,000 frames and checks no two traffic
 cars ever touch. Speeds and lane changes come from a second random stream of the track seed, so every mode starts from
-the same layout and calm is bit-for-bit the original. One trap: cars held up behind slower ones make moving traffic
+the same layout, and calm traffic never changes lanes. One trap: cars held up behind slower ones make moving traffic
 about 5–12% slower than its nominal speed, so the stall rule now measures cars against how far traffic has really gone
 on average, not against the nominal speed.
 
@@ -198,6 +201,37 @@ Brains trained on curves do as well on straight roads as brains trained there. T
 it cleared 50 of 50 straight tracks and 0 of 50 curvy ones, because it had learned to steer only around traffic and never along
 the road. So the demo brain was retrained on curves (see *Pre-trained brain* below). Straight stays the default.
 
+**Parking on a lane line.** Brains trained from scratch on a straight road kept finding the same trick:
+- They sit on the line between two lanes and never steer.
+- Two traffic cars side by side left exactly 42 px between them, and the 30 px car fits through.
+- A car with no brain at all, driving dead straight on either lane line, cleared 20 of 20 tracks.
+- So the genetic algorithm had found a hole in the environment, not a way to drive: specification gaming
+  ([#19](https://github.com/Yoyito3D1/self-driving-car/issues/19)).
+
+I fixed the environment, not the fitness. A penalty for driving on a line would be a rule I tell the network, not
+something it learns. Now:
+- Two cars side by side lean towards each other by up to 14 px, which usually closes the gap.
+- A car on its own drifts up to 8 px either way.
+- The offsets have their own random stream, so lanes and spacing along the road are unchanged.
+- Traffic never leaves its lane, and a test checks every row still has a gap at least 90 px wide.
+
+The brainless car now gets through 1 of 40 times (20 tracks, on each lane line). About a third of side-by-side pairs
+still leave room, so squeezing through is still possible, but no trained brain took it. Training from scratch
+(12 runs, straight road, calm traffic, 100 generations):
+
+| | Pairs of side-by-side cars passed by squeezing between them | Runs that cleared their track | Unseen tracks cleared (mean, best) |
+| --- | --- | --- | --- |
+| Before | 218 of 726 (30%) | 3 of 12 | 8.2%, 36% |
+| Before, scored on the new tracks | | | 1.5%, 8% |
+| After | 0 of 466 | 4 of 12 | 5.3%, 52% |
+
+Straight roads got harder: brains pass fewer pairs because they get less far. Most of the old unseen score was the trick:
+- On the new held-out tracks, the "before" brains clear 1.5%.
+- The five that squeezed in at least a fifth of their pairs fall from 15% to 1%; the others go from 3% to 2%.
+- Brains trained on the new tracks do better there (5.3%), but the typical run is still weak: 7 of 12 clear none,
+  and one brain at 52% carries the mean.
+- The demo brain squeezed through 0% of pairs before the change, and still clears 50 of 50 straight and 49 of 50 curvy.
+
 **500 cars at 10× speed.** The heaviest moment is the start of a generation, when every car is alive and bunched up.
 I measured it in the browser as 10 simulation steps plus one drawing, over the first 100 steps of 4 tracks ([#16](https://github.com/Yoyito3D1/self-driving-car/issues/16)):
 
@@ -210,7 +244,8 @@ I measured it in the browser as 10 simulation steps plus one drawing, over the f
 Now even that frame fits in 60 fps (16.7 ms). Two changes did it. First, every car keeps a bounding box, and collisions and rays test
 boxes before running the exact segment test, which most border pieces and traffic cars never reach. Second, the faint cars
 behind the leader are drawn as one path with one fill instead of one rounded rectangle each. Neither changes behaviour,
-and a test proves it: three whole training runs, recorded before the change, must give exactly the same fitness for every car.
+and a test proves it: three whole training runs, recorded before the change, must give exactly the same fitness for every car
+(re-recorded once since, when #19 changed the tracks on purpose).
 
 **Clearing a track is not the same as learning to drive.** A brain that clears its training track can still fail most
 new ones, so 50 tracks are held out: their seeds are reserved, the trainer refuses to use them, and the benchmark scores
@@ -334,7 +369,7 @@ src/
   sensor.js           Ray casting and readings (count, length and spread from the architecture)
   network.js          Neural network: feed-forward, mutation, crossover, clone, (de)serialisation
   road.js             Lanes and borders, straight or curvy (curves from the track seed)
-  traffic.js          Seeded PRNG, traffic layout, and how traffic drives (speeds, lane changes)
+  traffic.js          Seeded PRNG, traffic layout (lanes, positions, offsets), how traffic drives (speeds, lane changes)
   controls.js         Keyboard / dummy / AI controls
   visualizer.js       Draws the network on a canvas, whatever its size
   history.js          Best and average distance per generation, for the chart
