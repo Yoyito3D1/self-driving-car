@@ -256,6 +256,33 @@ brains only there ([#11](https://github.com/Yoyito3D1/self-driving-car/issues/11
 - More training is not always better. The 78% brain, trained for 150 more generations, still scored 78% with one random
   seed but only 50% with another ([#4](https://github.com/Yoyito3D1/self-driving-car/issues/4)). Demo brains are chosen by the benchmark, not by their training record.
 
+**Fresh tracks every generation didn't help.** If one fixed track is a training set of one, the obvious fix is a new
+track every generation, so no layout can be learned by heart
+([#21](https://github.com/Yoyito3D1/self-driving-car/issues/21)). I wrote the bar down before measuring: adopt it only if
+at least 6 of 12 runs clear 10% of unseen tracks, and at least 3 more than the better of 1 and 3 fixed tracks per
+generation. Every variant got the same budget, 300 track-runs: 12 runs on a straight road in calm traffic, and fixed tracks move on to the next one after each clear.
+
+| Training tracks | Runs clearing ≥ 10% of unseen tracks | Unseen tracks cleared (mean, best) | Generations with a new best* |
+| --- | --- | --- | --- |
+| 1 fixed track | 0 of 12 | 1.8%, 6% | 5% |
+| 3 fixed tracks | 4 of 12 | 5.8%, 18% | 8% |
+| 1 fresh track | 0 of 12 | 0%, 0% | 74% |
+| 3 fresh tracks | 1 of 12 | 2.2%, 24% | 62% |
+
+* on fixed tracks, a new record; on fresh tracks, another car beating the unchanged parent on that generation's tracks.
+
+The last column suggests why:
+- On fixed tracks a new best is rare. On fresh ones another car beats the parent in most generations, yet the final
+  brains clear almost no unseen tracks, so those wins look like luck rather than skill: the winner's curse. Picking the
+  best of 150 cars on one noisy test rewards the luckiest.
+- The search turns into a random walk. Generations were also about half as long, as expected when every track is new
+  to every brain, so the fresh variants used about half the simulation time.
+- Fixed tracks let a good brain prove itself again and again. Several fixed tracks did best, as in #11 (5 there, 3
+  here), though 12 runs can't separate 3 tracks from 1 (p ≈ 0.07).
+
+So the option was not added. Making fresh tracks work would need each brain scored on many more tracks per
+generation, to average out the luck. I didn't test that.
+
 **What I'd take to other projects.**
 
 - Measure before believing: the fix I expected to work best (the rising mutation rate) made results worse.
